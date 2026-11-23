@@ -64,11 +64,29 @@
     for (const [d, code] of Object.entries(s.signs || {})) { const [x, y] = rot(CX + R + 24, CY + R + 26, ANG[d]); o += `<line x1="${x}" y1="${y}" x2="${x}" y2="${y + 18}" stroke="#555" stroke-width="2"/>` + sign(code, x, y, 34); }
     return `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" class="pic">${o}</svg>`;
   }
-  function signs(list) {
+  // to'g'ri yo'l: ikki tomonlama, chap tasma — pastga (N dan), o'ng tasma — yuqoriga (S dan)
+  function road(s) {
+    const R = 74, L = CX - R / 2, Rt = CX + R / 2, cols = new Set((s.cars || []).map(c => COL[c.c] || "#888"));
+    let o = `<defs>${[...cols].map(c => `<marker id="rh-${c.slice(1)}" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="3.2" markerHeight="3.2" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10z" fill="${c}"/></marker>`).join("")}</defs>`;
+    o += `<rect width="${W}" height="${H}" fill="#7cb342"/><rect x="${CX - R - 10}" y="0" width="${2 * R + 20}" height="${H}" fill="#cfd3d6"/><rect x="${CX - R}" y="0" width="${2 * R}" height="${H}" fill="#5b6168"/>`;
+    o += `<line x1="${CX}" y1="0" x2="${CX}" y2="${H}" stroke="#fff" stroke-width="2.5" ${s.solid ? "" : `stroke-dasharray="14 10"`}/>`;
+    if (s.zebra) for (let x = CX - R + 5; x < CX + R - 5; x += 14) o += `<rect x="${x}" y="${CY - 22}" width="8" height="44" fill="#f4f4f4"/>`;
+    if (s.peds) for (const [x, y] of (s.peds === "R" ? [[CX + 16, CY - 6], [CX + 38, CY + 6]] : [[CX - 34, CY - 6], [CX - 14, CY + 6]])) o += `<g transform="translate(${x} ${y}) scale(1.6)"><circle r="6" fill="#ffd54f" stroke="#333"/><circle r="3" cy="-1" fill="#5d4037"/></g>`;
+    if (s.obstacle) { const x = s.obstacle === "N" ? L : Rt; for (const [dx, dy, r] of [[-8, 0, 9], [6, -6, 8], [4, 9, 7], [-3, -12, 6]]) o += `<circle cx="${x + dx * 1.4}" cy="${CY + dy * 1.4}" r="${r * 1.4}" fill="#8d8d8d" stroke="#555"/>`; }
+    for (const c of s.cars || []) {
+      const up = c.from === "S", x = up ? Rt : L, y = c.y != null ? c.y : (up ? H - 50 : 50), col = COL[c.c] || "#888";
+      if (c.go === "around") { const ox = up ? L : Rt; o += `<path d="M${x} ${y + (up ? -26 : 26)} C${x} ${CY + (up ? 40 : -40)} ${ox} ${CY + (up ? 40 : -40)} ${ox} ${CY} S${x} ${CY + (up ? -50 : 50)} ${x} ${CY + (up ? -80 : 80)}" fill="none" stroke="${col}" stroke-width="5" opacity=".55" marker-end="url(#rh-${col.slice(1)})"/>`; }
+      else if (c.go !== "stop") o += `<line x1="${x}" y1="${y + (up ? -26 : 26)}" x2="${x}" y2="${up ? Math.max(20, y - 110) : Math.min(H - 20, y + 110)}" stroke="${col}" stroke-width="5" opacity=".55" marker-end="url(#rh-${col.slice(1)})"/>`;
+      o += car(c, x, y, up ? 0 : 180);
+    }
+    for (const [pos, code] of Object.entries(s.signs || {})) { const x = pos === "R" ? CX + R + 26 : CX - R - 26, y = pos === "R" ? H - 120 : 120; o += `<line x1="${x}" y1="${y}" x2="${x}" y2="${y + 20}" stroke="#555" stroke-width="2"/>` + sign(code, x, y, 36); }
+    return `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" class="pic">${o}</svg>`;
+  }
+  function signs(list, lab) {
     const n = list.length, cw = 110, w = n * cw + 20;
     return `<svg viewBox="0 0 ${w} 150" xmlns="http://www.w3.org/2000/svg" class="pic"><rect width="${w}" height="150" rx="12" fill="#fff"/>` +
-      list.map((c, i) => sign(c, 20 + i * cw + cw / 2 - 10, 62, 86) + `<text x="${20 + i * cw + cw / 2 - 10}" y="138" text-anchor="middle" font-family="Arial" font-size="24" font-weight="800" fill="#222">${i + 1}</text>`).join("") + `</svg>`;
+      list.map((c, i) => sign(c, 20 + i * cw + cw / 2 - 10, 62, 86) + `<text x="${20 + i * cw + cw / 2 - 10}" y="138" text-anchor="middle" font-family="Arial" font-size="24" font-weight="800" fill="#222">${lab ? lab[i] : i + 1}</text>`).join("") + `</svg>`;
   }
-  window.PIC = s => !s ? "" : s.t === "x" ? cross(s) : s.t === "signs" ? signs(s.list) : s.t === "sign"
+  window.PIC = s => !s ? "" : s.t === "x" ? cross(s) : s.t === "signs" ? signs(s.list, s.lab) : s.t === "road" ? road(s) : s.t === "sign"
     ? `<svg viewBox="0 0 300 200" xmlns="http://www.w3.org/2000/svg" class="pic"><rect width="300" height="200" rx="12" fill="#fff"/>${sign(s.code, 150, 100, 160)}</svg>` : "";
 })();
