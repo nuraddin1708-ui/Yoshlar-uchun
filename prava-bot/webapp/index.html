@@ -511,7 +511,8 @@ function profileView() {
     <div class="card"><h3>${ic("languages")} Alifbo</h3><p>Savollar qaysi yozuvda ko'rsatilsin?</p>
       <div class="alif" style="margin-top:8px"><button onclick="Alif.set('yangi')" data-a="yangi">Ö ö Ş ş Ç ç Ğ ğ</button><button onclick="Alif.set('eski')" data-a="eski">O' o' Sh sh Ch ch G' g'</button></div></div>
     ${ME.admin ? `<button class="tile" onclick="Admin.open()">${ib("settings", "#475569")}<div><b>Admin panel</b><span>Statistika, foydalanuvchilar, narx, xabar yuborish</span></div></button>` : ""}
-    <div class="card"><h3>${ic("message-circle")} Yordam</h3><p>Savol yoki taklif bo'lsa — botga yozing. To'lov masalasida: /paysupport</p></div>
+    <button class="tile" onclick="Contact.show('q')">${ib("message-circle", "#2563eb")}<div><b>Savol yuborish</b><span>Adminlarga yozing — javob botga keladi</span></div></button>
+    <button class="tile" onclick="Contact.show('biz')">${ib("hand-heart", "#f59e0b")}<div><b>Hamkorlik va reklama</b><span>Avtomaktablar, reklama, homiylik — tijorat taklifi</span></div></button>
     <div class="sec">Hujjatlar</div>
     <div class="card" style="padding:4px">
       <button class="lrow" onclick="Legal.show('privacy')">${ic("shield-check")} Maxfiylik siyosati ${ic("chevron-right")}</button>
@@ -658,6 +659,32 @@ const Invite = {
     tg && tg.openTelegramLink ? tg.openTelegramLink(u) : window.open(u, "_blank");
   },
   copy() { const l = ME.ref_link; if (!l) return; (navigator.clipboard ? navigator.clipboard.writeText(l) : Promise.reject()).then(() => toast("Havola nusxalandi"), () => toast(l)); },
+};
+
+// ================= MUROJAAT: savol va tijorat taklifi =================
+const Contact = {
+  async show(kind) {
+    let offer = "";
+    if (kind === "biz") { try { offer = (await api("/api/biz")).text; } catch (e) {} }
+    app.innerHTML = `<h1>${kind === "biz" ? "Hamkorlik va reklama" : "Savol yuborish"}</h1>
+      ${kind === "biz" ? `<div class="card" style="white-space:pre-line;font-size:14.5px;line-height:1.55">${esc(offer)}</div>`
+        : `<p>Savolingizni yozing — adminlarimiz javob berishadi. Javob Telegram'da botdan xabar bo'lib keladi.</p>`}
+      <div class="card"><textarea id="cText" rows="6" maxlength="3000" style="width:100%;box-sizing:border-box;padding:10px;border-radius:10px;border:1px solid var(--border);background:var(--bg);color:var(--text);font:inherit"
+        placeholder="${kind === "biz" ? "Kompaniya nomi va taklifingiz mazmuni" : "Savolingiz"}"></textarea>
+        ${kind === "biz" ? `<input id="cContact" placeholder="Bog'lanish: telefon yoki @username" style="width:100%;box-sizing:border-box;margin-top:8px;padding:10px;border-radius:10px;border:1px solid var(--border);background:var(--bg);color:var(--text);font:inherit">` : ""}
+        <button class="btn" onclick="Contact.send('${kind}', this)">${ic("message-circle")} Yuborish</button></div>
+      <p style="font-size:13px">Botga to'g'ridan-to'g'ri yozsangiz ham bo'ladi: ${kind === "biz" ? "/hamkorlik" : "istalgan xabar yoki /savol"}.</p>
+      <button class="btn ghost" onclick="home()">Orqaga</button>`;
+    scrollTo(0, 0);
+  },
+  async send(kind, btn) {
+    const text = document.getElementById("cText").value.trim(), contact = document.getElementById("cContact")?.value.trim() || "";
+    if (text.length < 3) return toast("Xabarni yozing");
+    btn.disabled = true;
+    try { const r = await api("/api/contact", { kind, text, contact }); if (r.error) throw new Error(r.error);
+      toast(kind === "biz" ? "Taklifingiz yuborildi. Tez orada bog'lanamiz!" : "Savolingiz yuborildi. Javob botga keladi."); home();
+    } catch (e) { btn.disabled = false; toast("Xato: " + e.message); }
+  },
 };
 
 // ================= HUJJATLAR VA ROZILIK =================
@@ -1052,6 +1079,13 @@ const Admin = {
         <label style="display:flex;gap:8px;align-items:center;margin:8px 0"><input type="checkbox" id="pOn" ${s.promo?.on ? "checked" : ""} style="width:auto"> Aksiya yoqilgan</label>
         <button class="btn" onclick="Admin.promo()">Saqlash</button>
         <small>Olganlar: ${s.promo?.used || 0} / ${s.promo?.limit || 1000}. Muhim: botni kanalga <b>admin</b> qilib qo'shing — aks holda a'zolikni tekshira olmaydi.</small></div>
+      <div class="explain"><b>📩 Murojaatlar ${s.openTickets ? `<span class="badge bad">${s.openTickets} ta javobsiz</span>` : ""}</b>
+        <div class="alif" style="margin:6px 0"><button id="tkOpen" class="on" onclick="Admin.tickets('open')">Javobsiz</button><button id="tkAll" onclick="Admin.tickets('all')">Hammasi</button></div>
+        <div id="aTk"><small>Yuklanmoqda...</small></div>
+        <small>Botda ham javob berish mumkin: kelgan xabarga "Reply" qilib yozing.</small></div>
+      <div class="explain"><b>🤝 Tijorat taklifi matni</b><br><small>Bo'sh qoldirsangiz — standart matn (foydalanuvchilar soni bilan) ko'rsatiladi.</small>
+        <textarea id="bizT" rows="5" placeholder="Hamkorlik va reklama bo'yicha taklif matni">${esc(s.biz_text || "")}</textarea>
+        <button class="btn" onclick="Admin.biz()">Saqlash</button></div>
       <div class="explain"><b>📄 Hujjatlar uchun ma'lumot</b><small>Maxfiylik siyosati va Foydalanish shartlarida ko'rsatiladi.</small>
         <div class="arow"><input id="lOwner" placeholder="Loyiha egasi (F.I.Sh. yoki tashkilot)" value="${esc(s.owner || "")}"></div>
         <div class="arow"><input id="lContact" placeholder="Aloqa (masalan @username yoki telefon)" value="${esc(s.contact || "")}"><button class="btn" onclick="Admin.legal()">Saqlash</button></div></div>
@@ -1069,7 +1103,7 @@ const Admin = {
         <div id="aU"></div></div>
       <div class="explain"><b>🧾 Admin amallari jurnali</b><div id="aLog"><small>Yuklanmoqda...</small></div></div>
       <button class="btn ghost" onclick="home()">Bosh sahifa</button>`;
-    document.getElementById("aF").value = this.f; document.getElementById("aMode").value = s.paymode || "required"; this.list(false); this.audit();
+    document.getElementById("aF").value = this.f; document.getElementById("aMode").value = s.paymode || "required"; this.list(false); this.audit(); this.tickets("open");
   },
   find() { this.q = document.getElementById("aQ").value.trim(); this.f = document.getElementById("aF").value; this.o = 0; this.list(false); },
   async list(more) {
@@ -1091,6 +1125,24 @@ const Admin = {
     if (!(await askYes(m === "optional" ? "To'lov ixtiyoriy bo'ladi: barcha bo'limlar hammaga bepul ochiladi. Rozimisiz?" : "To'lov majburiy bo'ladi: to'lamaganlarga faqat bepul qism qoladi. Rozimisiz?"))) return;
     try { await api("/api/admin/paymode", { mode: m }); say("Saqlandi"); this.open(); } catch (e) { say("Xato: " + e.message); }
   },
+  async tickets(f) {
+    const box = document.getElementById("aTk"); if (!box) return;
+    document.getElementById("tkOpen")?.classList.toggle("on", f === "open"); document.getElementById("tkAll")?.classList.toggle("on", f !== "open");
+    try { const rows = await api("/api/admin/tickets?f=" + f);
+      box.innerHTML = rows.length ? rows.map(t => `<div class="urow" id="tk${t.id}"><div><b>${t.kind === "biz" ? "🤝 Taklif" : "📩 Savol"} #${t.id}</b> · <span class="noalif">${esc(t.name || "")}${t.username ? " @" + esc(t.username) : ""}</span> <small>· ${dt(t.at)}</small>
+          ${t.answered ? `<span class="badge">javob berilgan</span>` : `<span class="badge bad">javobsiz</span>`}</div>
+        ${t.contact ? `<small class="noalif">📞 ${esc(t.contact)}</small>` : ""}<div class="noalif" style="white-space:pre-line;margin:4px 0">${esc(t.text)}</div>
+        ${t.answered ? `<small class="noalif">↩️ ${esc(t.answer || "")}</small>` : `<div class="arow"><textarea rows="2" placeholder="Javob matni"></textarea><button class="btn" onclick="Admin.reply(${t.id}, this)">Javob</button></div>`}</div>`).join("")
+        : "<small>Murojaat yo'q</small>";
+    } catch (e) { box.innerHTML = "<small>Yuklanmadi</small>"; }
+  },
+  async reply(id, btn) {
+    const t = btn.previousElementSibling.value.trim(); if (!t) return;
+    btn.disabled = true;
+    try { const r = await api("/api/admin/reply", { id, text: t }); if (r.error) throw new Error(r.error); say("Javob yuborildi"); this.tickets("open"); }
+    catch (e) { btn.disabled = false; say("Xato: " + e.message); }
+  },
+  async biz() { try { await api("/api/admin/biztext", { text: document.getElementById("bizT").value }); say("Saqlandi"); } catch (e) { say("Xato: " + e.message); } },
   async legal() {
     try { await api("/api/admin/legal", { owner: document.getElementById("lOwner").value, contact: document.getElementById("lContact").value }); Legal.info = null; say("Saqlandi"); } catch (e) { say("Xato: " + e.message); }
   },
@@ -1107,7 +1159,7 @@ const Admin = {
   async audit() {
     const box = document.getElementById("aLog"); if (!box) return;
     const names = { gift: "🎁 sovg'a berdi", ungift: "❌ sovg'ani oldi", refund: "↩️ pul qaytardi", price: "💲 narx", paymode: "💳 to'lov rejimi", promo: "📢 kanal aksiyasi",
-      broadcast: "📣 hammaga xabar", message: "✉️ xabar", ban: "⛔ blokladi", unban: "✅ blokdan chiqardi" };
+      broadcast: "📣 hammaga xabar", reply: "↩️ murojaatga javob", biztext: "🤝 taklif matni", message: "✉️ xabar", ban: "⛔ blokladi", unban: "✅ blokdan chiqardi" };
     try { const rows = await api("/api/admin/audit");
       box.innerHTML = rows.length ? rows.map(r => `<small>${dt(r.at)} · admin ${r.admin}: ${names[r.action] || esc(r.action)}${r.target ? ` → ID ${r.target}` : ""}${r.info ? ` — <span class="noalif">${esc(String(r.info))}</span>` : ""}</small>`).join("<br>") : "<small>Hali amal yo'q</small>";
     } catch (e) { box.innerHTML = "<small>Yuklanmadi</small>"; }
