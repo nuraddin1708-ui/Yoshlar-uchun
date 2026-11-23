@@ -8,7 +8,15 @@ import { buildCourse, PASS } from "./course.js";
 // Darslar yo'li; bepul qism — har bo'limning 1-darsi
 const COURSE = buildCourse(QUESTIONS);
 const LESSONS = new Map(COURSE.flatMap(u => u.lessons.map((l, i) => [l.key, { ...l, unit: u.id, idx: i }])));
-const FREE_IDS = new Set(COURSE.flatMap(u => u.lessons.filter(l => l.free).flatMap(l => l.ids)));
+// Biletlar: barcha savollar aralashtirilib (doim bir xil tartibda) 20 tadan bo'linadi — har bilet turli mavzulardan
+const TICKETS = (() => {
+  let seed = 20260101; const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  const ids = QUESTIONS.map(q => String(q.id)); for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]]; }
+  const n = Math.floor(ids.length / 20), out = [];
+  for (let k = 0; k < n; k++) out.push(ids.slice(Math.round(k * ids.length / n), Math.round((k + 1) * ids.length / n)).slice(0, 20));
+  return out;
+})();
+const FREE_IDS = new Set([...COURSE.flatMap(u => u.lessons.filter(l => l.free).flatMap(l => l.ids)), ...TICKETS[0]]);
 const FREE_LIST = QUESTIONS.filter(q => FREE_IDS.has(String(q.id)));
 const FREE_QUESTIONS = FREE_LIST.length;
 const DAY_XP_CAP = 2000;              // bir kunda eng ko'p XP (reytingni sun'iy oshirishdan himoya)
@@ -31,7 +39,7 @@ export class Store extends DurableObject {
       id INTEGER PRIMARY KEY, name TEXT, paid INTEGER DEFAULT 0, paid_at INTEGER,
       charge_id TEXT, best_test INTEGER DEFAULT 0, best_drive INTEGER)`);
     // yangi ustunlar (eski bazaga ham qo'shiladi)
-    for (const col of ["created_at INTEGER", "last_seen INTEGER", "paid_amount INTEGER", "username TEXT", "gift INTEGER DEFAULT 0", "blocked INTEGER DEFAULT 0", "banned INTEGER DEFAULT 0", "promo INTEGER DEFAULT 0", "xp INTEGER DEFAULT 0", "week INTEGER DEFAULT 0", "week_xp INTEGER DEFAULT 0", "day INTEGER DEFAULT 0", "day_xp INTEGER DEFAULT 0", "streak INTEGER DEFAULT 0", "last_day INTEGER DEFAULT 0"])
+    for (const col of ["created_at INTEGER", "last_seen INTEGER", "paid_amount INTEGER", "username TEXT", "gift INTEGER DEFAULT 0", "blocked INTEGER DEFAULT 0", "banned INTEGER DEFAULT 0", "promo INTEGER DEFAULT 0", "xp INTEGER DEFAULT 0", "week INTEGER DEFAULT 0", "week_xp INTEGER DEFAULT 0", "day INTEGER DEFAULT 0", "day_xp INTEGER DEFAULT 0", "streak INTEGER DEFAULT 0", "last_day INTEGER DEFAULT 0", "remind INTEGER DEFAULT 1", "exam_date TEXT", "ref_by INTEGER", "refs INTEGER DEFAULT 0", "prem_until INTEGER DEFAULT 0", "consent_at INTEGER", "reminded INTEGER DEFAULT 0"])
       try { this.sql.exec(`ALTER TABLE users ADD COLUMN ${col}`); } catch (e) { /* allaqachon bor */ }
     this.sql.exec(`CREATE TABLE IF NOT EXISTS payments (charge_id TEXT PRIMARY KEY, user_id INTEGER, amount INTEGER, at INTEGER, refunded INTEGER DEFAULT 0)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS settings (k TEXT PRIMARY KEY, v TEXT)`);
@@ -40,7 +48,8 @@ export class Store extends DurableObject {
     this.hits = new Map();             // so'rovlar chastotasi (xotirada; Durable Object bitta nusxa bo'lgani uchun ishonchli)
     this.sql.exec(`CREATE TABLE IF NOT EXISTS broadcast (id INTEGER PRIMARY KEY, text TEXT, cursor INTEGER DEFAULT 0, sent INTEGER DEFAULT 0, failed INTEGER DEFAULT 0, total INTEGER, started INTEGER, done INTEGER DEFAULT 0)`);
   }
-  row(r) { return { id: r.id, name: r.name, paid: !!r.paid, best_test: r.best_test, best_drive: r.best_drive, banned: !!r.banned }; }
+  row(r) { return { id: r.id, name: r.name, paid: !!r.paid, best_test: r.best_test, best_drive: r.best_drive, banned: !!r.banned,
+    prem_until: r.prem_until || 0, remind: r.remind !== 0, exam_date: r.exam_date || null, refs: r.refs || 0, consent: !!r.consent_at }; }
   // key bo'yicha "win" soniya ichida "limit" tadan ko'p so'rov bo'lsa — false
   hit(key, limit, win = 60) {
     const t = Date.now(), arr = (this.hits.get(key) || []).filter(x => t - x < win * 1000);
@@ -51,10 +60,10 @@ export class Store extends DurableObject {
   }
   getUser(id, name = "", username = "") {
     name = String(name || "").slice(0, 64); username = String(username || "").slice(0, 64);
-    const r = this.sql.exec("SELECT id, name, paid, best_test, best_drive, banned FROM users WHERE id = ?", id).toArray()[0];
+    const r = this.sql.exec("SELECT id, name, paid, best_test, best_drive, banned, prem_until, remind, exam_date, refs, consent_at FROM users WHERE id = ?", id).toArray()[0];
     if (!r) {
       this.sql.exec("INSERT INTO users (id, name, username, created_at, last_seen) VALUES (?, ?, ?, ?, ?)", id, name, username, now(), now());
-      return { id, name, paid: false, best_test: 0, best_drive: null, banned: false };
+      return this.row({ id, name, paid: 0, best_test: 0, best_drive: null, banned: 0, remind: 1 });
     }
     this.sql.exec("UPDATE users SET last_seen = ?, name = COALESCE(NULLIF(?, ''), name), username = COALESCE(NULLIF(?, ''), username) WHERE id = ?", now(), name, username, id);
     return this.row(r);
@@ -118,7 +127,51 @@ export class Store extends DurableObject {
     else this.sql.exec("UPDATE users SET paid = 0, gift = 0 WHERE id = ?", id);
     return this.sql.exec("SELECT id, paid, gift FROM users WHERE id = ?", id).toArray()[0];
   }
-  // --- o'yinlashtirish: XP, ketma-ket kunlar, darslar ---
+  // --- sozlamalar, rozilik, profilni o'chirish ---
+  setPrefs(id, p) {
+    this.getUser(id);
+    if ("remind" in p) this.sql.exec("UPDATE users SET remind = ? WHERE id = ?", p.remind ? 1 : 0, id);
+    if ("exam_date" in p) this.sql.exec("UPDATE users SET exam_date = ? WHERE id = ?", p.exam_date, id);
+    if (p.consent) this.sql.exec("UPDATE users SET consent_at = COALESCE(consent_at, ?) WHERE id = ?", now(), id);
+    return this.getUser(id);
+  }
+  deleteUser(id) {
+    // to'lov yozuvlari (moliyaviy hisob uchun) qoladi, qolgan shaxsiy ma'lumotlar o'chiriladi
+    this.sql.exec("DELETE FROM progress WHERE user_id = ?", id);
+    this.sql.exec("DELETE FROM users WHERE id = ?", id);
+    return { ok: true };
+  }
+  // --- do'stni taklif qilish: yangi foydalanuvchi ham, taklif qilgan ham 3 kun Premium oladi (taklif qiluvchiga ko'pi bilan 10 marta) ---
+  addPremDays(id, days) {
+    const u = this.sql.exec("SELECT prem_until FROM users WHERE id = ?", id).toArray()[0]; if (!u) return 0;
+    const until = Math.max(u.prem_until || 0, now()) + days * 86400;
+    this.sql.exec("UPDATE users SET prem_until = ? WHERE id = ?", until, id); return until;
+  }
+  registerRef(id, name, username, refId) {
+    if (this.sql.exec("SELECT id FROM users WHERE id = ?", id).toArray()[0]) return null;       // faqat yangi foydalanuvchi
+    this.getUser(id, name, username);
+    const r = this.sql.exec("SELECT id, refs, banned FROM users WHERE id = ?", refId).toArray()[0];
+    if (!r || r.banned || refId === id) return null;
+    this.sql.exec("UPDATE users SET ref_by = ? WHERE id = ?", refId, id);
+    this.addPremDays(id, 3);
+    let rewarded = false;
+    if ((r.refs || 0) < 10) { this.addPremDays(refId, 3); rewarded = true; }
+    this.sql.exec("UPDATE users SET refs = refs + 1 WHERE id = ?", refId);
+    return { refId, rewarded };
+  }
+  // --- kunlik eslatma (har kuni 20:00 Toshkent): bugun dars o'tmaganlarga, partiyalab ---
+  async startRemind() {
+    if (this.getSetting("remind_day") === String(dayNo())) return { skip: true };
+    this.setSetting("remind_day", dayNo()); this.setSetting("remind_cursor", 0);
+    await this.ctx.storage.setAlarm(Date.now() + 500); return { ok: true };
+  }
+  remindBatch() {
+    const d = dayNo(), cur = parseInt(this.getSetting("remind_cursor") || "0", 10), since = now() - 21 * 86400;
+    const list = this.sql.exec(`SELECT id, name, streak, last_day, exam_date FROM users WHERE id > ? AND remind = 1 AND blocked = 0 AND banned = 0
+      AND last_day < ? AND last_seen >= ? ORDER BY id LIMIT ?`, cur, d, since, BATCH).toArray();
+    return list;
+  }
+
   addXp(id, amount) {
     const d = dayNo(), w = weekNo(d);
     const u = this.sql.exec("SELECT xp, week, week_xp, day, day_xp, streak, last_day FROM users WHERE id = ?", id).toArray()[0]; if (!u) return null;
@@ -189,7 +242,7 @@ export class Store extends DurableObject {
   }
   async alarm() {
     const b = this.sql.exec("SELECT * FROM broadcast WHERE done = 0 ORDER BY id LIMIT 1").toArray()[0];
-    if (!b) return;
+    if (!b) return this.remindAlarm();
     const list = this.sql.exec("SELECT id FROM users WHERE blocked = 0 AND banned = 0 AND id > ? ORDER BY id LIMIT ?", b.cursor, BATCH).toArray();
     let sent = 0, failed = 0, last = b.cursor;
     for (const u of list) {
@@ -200,6 +253,21 @@ export class Store extends DurableObject {
     const done = list.length < BATCH ? 1 : 0;
     this.sql.exec("UPDATE broadcast SET cursor = ?, sent = sent + ?, failed = failed + ?, done = ? WHERE id = ?", last, sent, failed, done, b.id);
     if (!done) await this.ctx.storage.setAlarm(Date.now() + 1500);
+    else if (this.getSetting("remind_day") === String(dayNo()) && this.getSetting("remind_cursor") !== "done") await this.ctx.storage.setAlarm(Date.now() + 1500);
+  }
+  async remindAlarm() {
+    if (this.getSetting("remind_day") !== String(dayNo()) || this.getSetting("remind_cursor") === "done") return;
+    const list = this.remindBatch(), d = dayNo(), origin = this.getSetting("origin");
+    for (const u of list) {
+      const left = u.exam_date ? Math.ceil((Date.parse(u.exam_date + "T00:00:00+05:00") / 1000 - now()) / 86400) : null;
+      const exam = left !== null && left >= 0 ? `📅 Imtihongacha ${left} kun qoldi.\n` : "";
+      const fire = u.last_day === d - 1 && u.streak > 0 ? `🔥 ${u.streak} kunlik zanjiringiz bugun uzilib qolmasin!` : "📚 Bugun hali dars o'tmadingiz.";
+      const r = await tg(this.env, "sendMessage", { chat_id: u.id, text: ab(`${fire}\n${exam}Atigi 1 ta dars — 5 daqiqa. Boshlaymizmi?`),
+        reply_markup: origin ? { inline_keyboard: [[{ text: ab("▶️ Darsni boshlash"), web_app: { url: origin + "/" } }], [{ text: ab("🔕 Eslatmani o'chirish"), callback_data: "remind_off" }]] } : undefined });
+      if (!r.ok && r.error_code === 403) this.sql.exec("UPDATE users SET blocked = 1 WHERE id = ?", u.id);
+    }
+    if (list.length < BATCH) this.setSetting("remind_cursor", "done");
+    else { this.setSetting("remind_cursor", list[list.length - 1].id); await this.ctx.storage.setAlarm(Date.now() + 1500); }
   }
 }
 const store = env => env.STORE.get(env.STORE.idFromName("main"));
@@ -323,6 +391,10 @@ async function onUpdate(env, origin, up) {
     const c = up.callback_query;
     await tg(env, "answerCallbackQuery", { callback_query_id: c.id });
     if (c.data === "buy") await tg(env, "sendInvoice", { chat_id: c.from.id, ...(await invoice(env, c.from.id)) });
+    if (c.data === "remind_off") {
+      await store(env).setPrefs(c.from.id, { remind: false });
+      await tg(env, "sendMessage", { chat_id: c.from.id, text: ab("🔕 Kunlik eslatma o'chirildi. Ilovadagi Profil bo'limida qayta yoqishingiz mumkin.") });
+    }
     if (c.data === "promo") {
       const P = await promo(env);
       if (P.on) await tg(env, "sendMessage", { chat_id: c.from.id, text: ab(`🎁 Birinchi ${P.limit} kishiga Premium bepul! Qolgan joylar: ${P.left}.\n\n1) Kanalimizga a'zo bo'ling\n2) "Tekshirish" tugmasini bosing`),
@@ -349,6 +421,14 @@ async function onUpdate(env, origin, up) {
   }
   const text = (m.text || "").trim(), cmd = text.split(/[\s@]/)[0];
   if (cmd === "/start") {
+    const arg = text.split(/\s+/)[1] || "", refId = /^ref_\d+$/.test(arg) ? parseInt(arg.slice(4), 10) : 0;
+    if (refId) {
+      const r = await store(env).registerRef(m.from.id, m.from.first_name || "", m.from.username || "", refId);
+      if (r) {
+        await tg(env, "sendMessage", { chat_id: m.chat.id, text: ab("🎁 Do'stingiz taklifi bilan keldingiz — sizga 3 kunlik Premium sovg'a!") });
+        if (r.rewarded) await tg(env, "sendMessage", { chat_id: r.refId, text: ab(`🎉 ${m.from.first_name || "Do'stingiz"} taklifingiz bilan qo'shildi! Sizga +3 kun Premium.`) });
+      }
+    }
     const u = await store(env).getUser(m.from.id, m.from.first_name || "", m.from.username || "");
     const status = (await payMode(env)) === "optional" ? "✅ Barcha bo'limlar bepul ochiq." : u.paid ? "✅ To'liq versiya ochilgan." :
       `Bepul: har bo'limning 1-darsi (${FREE_QUESTIONS} ta savol), avtodrom va 3 ta 3D vaziyat.\nTo'liq versiya: barcha ${QUESTIONS.length} savol va imtihon rejimi.`;
@@ -379,6 +459,7 @@ async function setup(env, origin) {
     { command: "start", description: ab("Boshlash") }, { command: "buy", description: ab("To'liq versiyani ochish") },
     { command: "paysupport", description: ab("To'lov bo'yicha yordam") }] });
   const me = await tg(env, "getMe", {});
+  await store(env).setSetting("origin", origin); if (me.ok) await store(env).setSetting("bot_username", me.result.username);
   const ok = res.webhook.ok && res.menu.ok && res.commands.ok;
   const body = ok
     ? `✅ Tayyor! Bot ulandi: @${me.result?.username}\nMini App: ${origin}/\n\nTelegram'da botga /start yozing.`
@@ -390,7 +471,8 @@ async function setup(env, origin) {
 async function adminApi(req, env, url, admin) {
   const s = store(env), p = url.pathname.slice("/api/admin/".length), body = req.method === "POST" ? await req.json().catch(() => ({})) : {};
   const log = (action, target, info) => s.log(admin.id, action, target, info);
-  if (p === "stats") return json({ ...(await s.stats()), price: await price(env), paymode: await payMode(env), promo: await promo(env), questions: QUESTIONS.length });
+  if (p === "stats") return json({ ...(await s.stats()), price: await price(env), paymode: await payMode(env), promo: await promo(env), questions: QUESTIONS.length,
+    owner: (await s.getSetting("owner")) || "", contact: (await s.getSetting("contact")) || "" });
   if (p === "audit") return json(await s.auditList());
   if (p === "paymode" && req.method === "POST") {
     const m = body.mode === "optional" ? "optional" : "required";
@@ -404,6 +486,10 @@ async function adminApi(req, env, url, admin) {
     let check = null;
     if (body.on && ch) { const r = await tg(env, "getChatMember", { chat_id: ch, user_id: admin.id }); check = r.ok ? "ok" : (r.description || "xato"); }
     await log("promo", null, `${body.on ? "on" : "off"} ${ch} ${lim}`); return json({ ok: true, check, promo: await promo(env) });
+  }
+  if (p === "legal" && req.method === "POST") {
+    await s.setSetting("owner", String(body.owner || "").trim().slice(0, 200)); await s.setSetting("contact", String(body.contact || "").trim().slice(0, 200));
+    await log("legal", null, String(body.owner || "").slice(0, 60)); return json({ ok: true });
   }
   if (p === "ban" && req.method === "POST") {
     const id = parseInt(body.id, 10); if (!id) return json({ error: "ID noto'g'ri" }, 400);
@@ -441,6 +527,8 @@ async function adminApi(req, env, url, admin) {
 }
 
 export default {
+  // har kuni 15:00 UTC = 20:00 Toshkent — kunlik eslatma (wrangler.toml [triggers])
+  async scheduled(event, env, ctx) { ctx.waitUntil(store(env).startRemind()); },
   async fetch(req, env) {
     try { return await route(req, env); }
     catch (e) { console.error("xato", e && e.stack || String(e)); return text("Server xatosi", 500); }   // ichki tafsilotlar tashqariga chiqmaydi
@@ -469,16 +557,31 @@ async function route(req, env) {
       if (url.pathname.startsWith("/api/admin/")) return isAdmin(env, user.id) ? adminApi(req, env, url, user) : json({ error: "forbidden" }, 403);
       const u = await s.getUser(user.id, user.first_name || "", user.username || "");
       if (u.banned) return json({ error: "Hisobingiz bloklangan" }, 403);
-      const mode = await payMode(env), access = u.paid || mode === "optional";
+      const mode = await payMode(env), access = u.paid || mode === "optional" || u.prem_until > now();
       if (url.pathname === "/api/me") { const P = await promo(env);
-        return json({ ...u, ...(await s.game(user.id)), paid: access, donor: u.paid, paymode: mode, admin: isAdmin(env, user.id), price: await price(env),
+        let bot = await s.getSetting("bot_username");
+        if (!bot && !env.DEV) { const me = await tg(env, "getMe", {}); if (me.ok) { bot = me.result.username; await s.setSetting("bot_username", bot); } }
+        if (!(await s.getSetting("origin"))) await s.setSetting("origin", origin);
+        return json({ ...u, ...(await s.game(user.id)), paid: access, bot: bot || null, ref_link: bot ? `https://t.me/${bot}?start=ref_${user.id}` : null, donor: u.paid, paymode: mode, admin: isAdmin(env, user.id), price: await price(env),
           promo: P.on && P.left > 0 ? { channel: P.channel, url: chanUrl(P.channel), left: P.left, limit: P.limit } : null }); }
       if (url.pathname === "/api/promo" && req.method === "POST") {
         if (!(await s.hit("promo:" + user.id, 6, 60))) return json({ ok: false, msg: "Biroz kuting va qayta urinib ko'ring." }, 429);
         return json(await tryPromo(env, user.id));
       }
       if (url.pathname === "/api/questions")
-        return json({ paid: access, total: QUESTIONS.length, free: FREE_QUESTIONS, questions: access ? QUESTIONS : FREE_LIST, course: COURSE });
+        return json({ paid: access, total: QUESTIONS.length, free: FREE_QUESTIONS, questions: access ? QUESTIONS : FREE_LIST, course: COURSE, tickets: TICKETS });
+      if (url.pathname === "/api/prefs" && req.method === "POST") {
+        const d = await req.json().catch(() => ({})), p = {};
+        if ("remind" in d) p.remind = !!d.remind;
+        if ("exam_date" in d) { const v = String(d.exam_date || ""); if (v && !/^\d{4}-\d{2}-\d{2}$/.test(v)) return json({ error: "Sana noto'g'ri" }, 400); p.exam_date = v || null; }
+        if (d.consent) p.consent = true;
+        return json(await s.setPrefs(user.id, p));
+      }
+      if (url.pathname === "/api/delete" && req.method === "POST") {
+        if (isAdmin(env, user.id)) return json({ error: "Admin profilini o'chirib bo'lmaydi" }, 400);
+        return json(await s.deleteUser(user.id));
+      }
+      if (url.pathname === "/api/legal") return json({ owner: (await s.getSetting("owner")) || "", contact: (await s.getSetting("contact")) || "" });
       if (url.pathname === "/api/game") return json(await s.game(user.id));
       if (url.pathname === "/api/rating") return json(await s.rating(user.id));
       if (url.pathname === "/api/lesson" && req.method === "POST") {
