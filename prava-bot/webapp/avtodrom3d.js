@@ -715,7 +715,7 @@ const Drive = {
     place(this.mirrors[2], w - 6 - sw / 2, h * 0.665, sw, sh);
   },
   toggleCam() { this.camMode = (this.camMode + 1) % 3; this.syncUI(); },
-  toggleSound() { const on = Sound.toggle(); ui("bSnd").textContent = on ? "🔊" : "🔇"; window.Voice?.set(on); },
+  toggleSound() { const on = Sound.toggle(); ui("bSnd").innerHTML = window.ic(on ? "volume-2" : "volume-x"); window.Voice?.set(on); },
   setGear(g) {
     const c = this.ctl; if (!this.run || g === c.gear) return;
     if (Math.abs(this.car.v) > 0.3) return this.say("Uzatmani almashtirishdan oldin to'liq to'xtang");

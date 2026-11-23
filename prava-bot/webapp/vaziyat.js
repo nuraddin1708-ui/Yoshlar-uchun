@@ -191,8 +191,8 @@ const Vz = {
   i: 0, run: false,
   open() {
     const paid = window.ME?.paid || (typeof ME !== "undefined" && ME && ME.paid);
-    $("app").innerHTML = `<h1>🎬 Vaziyatli savollar</h1><p>3D chorrahada kim birinchi o'tishini toping. Noto'g'ri javob bersangiz — transport vositalari to'qnashadi va to'g'ri tartib ko'rsatiladi.</p>` +
-      SC.map((s, i) => { const lock = !paid && i >= FREE; return `<button class="tile" onclick="${lock ? "buy()" : `Vz.play(${i})`}"><span class="ic">${["🚦", "🔶", "↰", "🚗", "🚋", "🚑", "🚶", "⭕", "🚂"][i] || "🎬"}</span><div><b>${i + 1}. ${s.title}${lock ? " 🔒" : ""}</b><span>YHQ ${s.band}</span></div></button>`; }).join("") +
+    $("app").innerHTML = `<h1>3D vaziyatli savollar</h1><p>3D chorrahada kim birinchi o'tishini toping. Noto'g'ri javob bersangiz — transport vositalari to'qnashadi va to'g'ri tartib ko'rsatiladi.</p>` +
+      SC.map((s, i) => { const lock = !paid && i >= FREE; return `<button class="tile" onclick="${lock ? "buy()" : `Vz.play(${i})`}">${window.ib(lock ? "lock" : ["traffic-cone", "signpost-big", "arrow-left", "car", "route", "siren", "users", "rotate-ccw", "triangle-alert"][i] || "clapperboard", lock ? "#94a3b8" : ["#2563eb", "#f59e0b", "#7c3aed", "#0891b2", "#dc2626", "#e11d48", "#16a34a", "#ea580c", "#475569"][i])}<div><b>${i + 1}. ${s.title}${lock ? " " + window.ic("crown", "gold") : ""}</b><span>YHQ ${s.band}</span></div></button>`; }).join("") +
       `<button class="btn ghost" onclick="home()">Orqaga</button>`;
   },
   init() {
