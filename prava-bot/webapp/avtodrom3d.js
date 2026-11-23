@@ -113,7 +113,14 @@ function simpleCar(spec) {
 // "O'quv avtodromiga qo'yiladigan talablar": 3-band (mashqlar ketma-ketligi), 4-ilova 2-bob ("B" toifa o'lchamlari).
 // Sxemalardagi belgilar: V — mashinaning gabarit kengligi, D — gabarit uzunligi, K — g'ildirak koleyasi.
 const PX = 10;              // yer teksturasi: 1 m = 10 piksel
-const MAX_ERR = 3;          // o'yin sharti: 3-xatoda imtihon to'xtaydi
+const MAX_ERR = 3;          // (eski) — endi ball tizimi ishlatiladi
+const PASS_SCORE = 70;      // o'yin sharti: 100 balldan boshlanadi, 70 dan kam bo'lsa — o'tmadi
+// xato og'irligi: jiddiy −20, o'rtacha −10, yengil −5
+function penalty(why) {
+  if (/qizil|piyodaga yo'l bermadingiz|kech tormoz|STOP|bajarilmadi/i.test(why)) return 20;
+  if (/Chegara chizig'i|20 km\/soatdan oshmasligi/i.test(why)) return 5;
+  return 10;
+}
 const TIME_LIMIT = 900;     // 15 daqiqa
 const STEER = 0.66;         // old g'ildiraklarning eng katta burilish burchagi (≈38°; burilish diametri ≈ 10,5–12 m)
 const KMH = 3.6;
@@ -684,7 +691,8 @@ const Drive = {
     const s0 = this.course.start;
     this.car = { x: s0.x, z: s0.z, h: s0.h, v: 0, steer: 0, y: 0 };
     Object.assign(this.ctl, { wheel: 0, touch: false, gas: 0, brake: 0, gear: "P", sigL: false, sigR: false, horn: false, cancel: false, belt: false });
-    Object.assign(this, { t: 0, pen: 0, mi: 0, log: [], edge: false, edgeT: 0, speeding: false, alarmOn: false, prevFv: null, result: null, keys: {}, blink: 0, frame: 0, beltErr: false, chime: 0 });
+    Object.assign(this, { t: 0, pen: 0, mi: 0, log: [], edge: false, edgeT: 0, speeding: false, alarmOn: false, prevFv: null, result: null, keys: {}, blink: 0, frame: 0, beltErr: false, chime: 0, score: 100 });
+    this.syncScore();
     this.say(`1-mashq: ${this.course.mods[0].name}. Kamarni taqing, tormozni bosib uzatmani D ga qo'ying, chap burilish chirog'ini yoqing. Tezlik — 20 km/soatgacha`, 8);
     this.syncUI();
     this.run = true; this.last = performance.now(); const gen = this.gen = (this.gen || 0) + 1;
@@ -707,7 +715,7 @@ const Drive = {
     place(this.mirrors[2], w - 6 - sw / 2, h * 0.665, sw, sh);
   },
   toggleCam() { this.camMode = (this.camMode + 1) % 3; this.syncUI(); },
-  toggleSound() { const on = Sound.toggle(); ui("bSnd").textContent = on ? "🔊" : "🔇"; },
+  toggleSound() { const on = Sound.toggle(); ui("bSnd").textContent = on ? "🔊" : "🔇"; window.Voice?.set(on); },
   setGear(g) {
     const c = this.ctl; if (!this.run || g === c.gear) return;
     if (Math.abs(this.car.v) > 0.3) return this.say("Uzatmani almashtirishdan oldin to'liq to'xtang");
@@ -733,12 +741,14 @@ const Drive = {
     ui("game")?.classList.toggle("cabin", this.camMode === 0);
     if (ui("gearInd")) ui("gearInd").textContent = c.gear;
   },
-  say(t, sec = 4) { const m = ui("hMsg"); m.textContent = t; m.style.display = "block"; this.msgT = sec; },
+  say(t, sec = 4, voice) { const m = ui("hMsg"); m.textContent = t; m.style.display = "block"; this.msgT = sec; window.Voice?.say(voice || t); },
   err(why) {
-    this.pen += 1; this.log.push(why); this.say(`⚠️ ${why}`, 5);
-    haptic("note", "warning");
-    if (this.pen >= MAX_ERR) this.end(false, `${MAX_ERR} ta xato: ${this.log.join("; ")}`);
+    const p = penalty(why); this.pen += 1; this.score -= p; this.log.push({ why, p });
+    this.say(`⚠️ ${why} (−${p} ball)`, 5, `Xato. ${why}. Minus ${p} ball.`);
+    haptic("note", "warning"); this.syncScore();
+    if (this.score < PASS_SCORE) this.end(false, `Ball ${PASS_SCORE} dan kam bo'lib qoldi`);
   },
+  syncScore() { const h = ui("hPen"); if (h) { h.textContent = `Ball: ${this.score}`; h.style.color = this.score >= 90 ? "#7dff9c" : this.score >= PASS_SCORE ? "#ffd54f" : "#ff6b6b"; } },
   loop(now, gen) {
     if (!this.run || gen !== this.gen) return;
     const dt = Math.min(0.05, (now - this.last) / 1000); this.last = now;
@@ -826,7 +836,7 @@ const Drive = {
     const shown = C.mods.filter(x => !x.hide), idx = C.mods.slice(0, this.mi + 1).filter(x => !x.hide).length;
     ui("hTime").textContent = `⏱ ${this.t.toFixed(0)} s`;
     ui("hStep").textContent = `${Math.max(1, idx)}/${shown.length}`;
-    ui("hPen").textContent = `Xato: ${this.pen}/${MAX_ERR}`;
+
     // asboblar paneli
     const nd = ui("needle"); if (nd) nd.setAttribute("transform", `rotate(${-120 + Math.min(100, kmh) * 2.4} 60 60)`);
     if (ui("spd")) ui("spd").textContent = Math.round(kmh);
@@ -874,12 +884,15 @@ const Drive = {
   },
   async end(passed, reason) {
     if (!this.run) return; this.run = false; Sound.silence();
-    const time = Math.round(this.t); this.result = { passed, reason, time, pen: this.pen, log: [...this.log] };
+    if (passed && this.score < PASS_SCORE) { passed = false; reason = `Ball ${PASS_SCORE} dan kam`; }
+    const time = Math.round(this.t); this.result = { passed, reason, time, pen: this.pen, score: this.score, log: [...this.log] };
+    window.Mist?.addDrive(this.log.map(x => x.why));
+    window.Voice?.say(passed ? `Tabriklaymiz! Avtodromdan o'tdingiz. ${this.score} ball.` : `Afsuski, o'ta olmadingiz. ${reason || ""}`);
     if (passed && window.api) { try { window.setMe(await window.api("/api/result", { kind: "drive", passed: true, time })); } catch (e) {} }
     ui("game").style.display = "none";
-    window.showDriveResult?.(passed, reason, time, this.pen, MAX_ERR);
+    window.showDriveResult?.(passed, reason, time, this.score, this.log, PASS_SCORE);
   },
-  stop() { this.run = false; Sound.silence(); ui("game").style.display = "none"; window.home(); },
+  stop() { this.run = false; Sound.silence(); window.Voice?.stop(); ui("game").style.display = "none"; window.home(); },
 };
 window.Drive = Drive;
 window.CARS = CARS;
