@@ -715,12 +715,13 @@ const Drive = {
     // instruktor rejimi: yo'nalish chizig'i (yashil tasma)
     if (this.guide) { this.scene.remove(this.guide); this.guide.geometry.dispose(); this.guide = null; }
     if (o.instr && C.path.length > 1) {
-      const v = [], P = C.path, w = 0.22;
+      const v = [], P = C.path, w = 0.3;
       for (let i = 0; i < P.length - 1; i++) { const a = P[i], b = P[i + 1], dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz); if (L < 0.01 || L > 40) continue;
-        const nx = -dz / L * w, nz = dx / L * w, y = 0.07 + Math.max(C.height(a.x, a.z), C.height(b.x, b.z));
+        const nx = -dz / L * w, nz = dx / L * w, y = 0.16 + Math.max(C.height(a.x, a.z), C.height(b.x, b.z));
         v.push(a.x + nx, y, a.z + nz, b.x + nx, y, b.z + nz, b.x - nx, y, b.z - nz, a.x + nx, y, a.z + nz, b.x - nx, y, b.z - nz, a.x - nx, y, a.z - nz); }
       const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(v, 3));
-      this.guide = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x22ff66, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false }));
+      this.guide = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x22ff66, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+      this.guide.renderOrder = 5;
       this.scene.add(this.guide);
     }
     this.car = { x: s0.x, z: s0.z, h: s0.h, v: 0, steer: 0, y: 0 };

@@ -699,7 +699,7 @@ const Legal = {
   },
   async del() {
     if (!(await askYes("Profilingiz va barcha natijalaringiz butunlay o'chiriladi. Davom etamizmi?"))) return;
-    try { await api("/api/delete", {}); Cloud.set("wrong", ""); Cloud.set("derr", "{}"); Cloud.set("tickets", "{}");
+    try { await api("/api/delete", {}); Cloud.set("wrong", ""); Cloud.set("derr", "{}"); Cloud.set("tickets", "{}"); Cloud.set("tstat", "{}");
       app.innerHTML = `<div class="res"><h1>Profil o'chirildi</h1><p>Ma'lumotlaringiz o'chirildi. Ilovani qayta ochsangiz, yangi profil yaratiladi.</p></div>`;
     } catch (e) { toast("Xato: " + e.message); }
   },
@@ -812,7 +812,8 @@ const Test = {
       ${items.map(([t, n], i) => `<button class="opt" onclick="Test.start('practice', Test.T[${i}])">${esc(t)} <small style="opacity:.6">· ${n} ta</small></button>`).join("")}
       <button class="btn ghost" onclick="home()">Orqaga</button>`;
   },
-  again() { const s = this.st; this.start(s.mode, s.mode === "practice" ? (s.topic || "") : undefined); },
+  again() { const s = this.st; if (s.mode === "smart") return Stats.smart(); if (s.mode === "mistakes") return Mist.practice();
+    this.start(s.mode, s.mode === "practice" ? (s.topic || "") : undefined); },
   tick() {
     const left = Math.max(0, this.st.end - Date.now()), el = document.getElementById("time");
     if (el) el.textContent = `${Math.floor(left / 60000)}:${String(Math.floor(left / 1000) % 60).padStart(2, "0")}`;
