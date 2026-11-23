@@ -46,6 +46,7 @@ export class Store extends DurableObject {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS progress (user_id INTEGER, key TEXT, best INTEGER, total INTEGER, passed INTEGER DEFAULT 0, at INTEGER, PRIMARY KEY (user_id, key))`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS tickets (id INTEGER PRIMARY KEY, user_id INTEGER, name TEXT, username TEXT, kind TEXT, text TEXT, contact TEXT,
       at INTEGER, answered INTEGER DEFAULT 0, answer TEXT, answered_at INTEGER)`);
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS qedit (id TEXT PRIMARY KEY, data TEXT, at INTEGER, admin INTEGER)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS ticket_msgs (chat_id INTEGER, message_id INTEGER, ticket_id INTEGER, PRIMARY KEY (chat_id, message_id))`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS audit (id INTEGER PRIMARY KEY, at INTEGER, admin INTEGER, action TEXT, target INTEGER, info TEXT)`);
     this.hits = new Map();             // so'rovlar chastotasi (xotirada; Durable Object bitta nusxa bo'lgani uchun ishonchli)
@@ -142,6 +143,10 @@ export class Store extends DurableObject {
   ticket(id) { return this.sql.exec("SELECT * FROM tickets WHERE id = ?", id).toArray()[0] || null; }
   answerTicket(id, answer) { this.sql.exec("UPDATE tickets SET answered = 1, answer = ?, answered_at = ? WHERE id = ?", String(answer).slice(0, 3000), now(), id); return this.ticket(id); }
   tickets(filter) { return this.sql.exec(`SELECT * FROM tickets ${filter === "open" ? "WHERE answered = 0" : ""} ORDER BY id DESC LIMIT 40`).toArray(); }
+  // admin tuzatgan savollar: asl savol ustiga yoziladi (asl fayl o'zgarmaydi)
+  qEdits() { const m = {}; for (const r of this.sql.exec("SELECT id, data FROM qedit")) { try { m[r.id] = JSON.parse(r.data); } catch (e) {} } return m; }
+  setQEdit(id, data, admin) { if (data) this.sql.exec("INSERT OR REPLACE INTO qedit (id, data, at, admin) VALUES (?, ?, ?, ?)", id, JSON.stringify(data), now(), admin);
+    else this.sql.exec("DELETE FROM qedit WHERE id = ?", id); return true; }
   setPending(id, v) { this.getUser(id); this.sql.exec("UPDATE users SET pending = ? WHERE id = ?", v, id); }
   takePending(id) { const r = this.sql.exec("SELECT pending FROM users WHERE id = ?", id).toArray()[0]; if (r && r.pending) this.sql.exec("UPDATE users SET pending = NULL WHERE id = ?", id); return r ? r.pending : null; }
   userCount() { return this.sql.exec("SELECT COUNT(*) n FROM users").toArray()[0].n; }
@@ -339,11 +344,14 @@ async function bizText(env) {
   return custom || ab(`🤝 Hamkorlik va reklama\n\n"Yo'l qoidasi | Biz bilan osonroq" — prava imtihoniga tayyorlanayotganlar uchun Telegram ilova: darslar, biletlar, 3D avtodrom va vaziyatli savollar. Hozirgi foydalanuvchilar soni: ${n}.\n\n` +
     `Quyidagi yo'nalishlarda hamkorlik qilamiz:\n• Avtomaktablar — o'quvchilaringiz uchun guruh bo'lib to'liq versiya\n• Reklama — avtomaktab, sug'urta, avtoservis va avtosalonlar uchun\n• Homiylik — challenj va sovg'alar\n• Boshqa takliflar\n\nTaklifingizni yozing: kompaniya nomi, taklif mazmuni va bog'lanish uchun telefon yoki @username.`);
 }
+// savollarga admin tuzatishlarini qo'llash
+const QBYID = new Map(QUESTIONS.map(q => [String(q.id), q]));
+async function withEdits(env, list) { const E = await store(env).qEdits(); return Object.keys(E).length ? list.map(q => E[String(q.id)] ? { ...q, ...E[String(q.id)] } : q) : list; }
 const admins = env => String(env.ADMIN_IDS || "").split(/[\s,]+/).filter(Boolean);
 // yangi murojaatni adminlarga yuborish; admin shu xabarga "Reply" qilsa — javob foydalanuvchiga boradi
 async function notifyTicket(env, id) {
   const s = store(env), t = await s.ticket(id); if (!t) return;
-  const head = t.kind === "biz" ? "🤝 Tijorat taklifi" : "📩 Savol";
+  const head = t.kind === "biz" ? "🤝 Tijorat taklifi" : t.kind === "err" ? "⚠️ Savoldagi xato" : "📩 Savol";
   const body = `${head} #${t.id}\n👤 ${t.name || ""}${t.username ? " @" + t.username : ""} (ID ${t.user_id})${t.contact ? "\n📞 " + t.contact : ""}\n\n${t.text}\n\n↩️ Javob berish uchun shu xabarga "Reply" qilib yozing.`;
   for (const a of admins(env)) { const r = await tg(env, "sendMessage", { chat_id: a, text: body.slice(0, 4000) }); if (r.ok) await s.linkMsg(Number(a), r.result.message_id, t.id); }
 }
@@ -555,6 +563,18 @@ async function adminApi(req, env, url, admin) {
     if (body.on && ch) { const r = await tg(env, "getChatMember", { chat_id: ch, user_id: admin.id }); check = r.ok ? "ok" : (r.description || "xato"); }
     await log("promo", null, `${body.on ? "on" : "off"} ${ch} ${lim}`); return json({ ok: true, check, promo: await promo(env) });
   }
+  if (p === "question" && req.method === "GET") {
+    const id = String(url.searchParams.get("id") || ""), orig = QBYID.get(id); if (!orig) return json({ error: "Bunday ID li savol yo'q" }, 404);
+    return json({ orig, edit: (await s.qEdits())[id] || null });
+  }
+  if (p === "question" && req.method === "POST") {
+    const id = String(body.id || ""); if (!QBYID.has(id)) return json({ error: "Bunday ID li savol yo'q" }, 404);
+    if (body.reset) { await s.setQEdit(id, null, admin.id); await log("qreset", null, id); return json({ ok: true }); }
+    const o = Array.isArray(body.o) ? body.o.map(x => String(x).trim()).filter(Boolean).slice(0, 6) : [], a = parseInt(body.a, 10), q = String(body.q || "").trim(), e = String(body.e || "").trim();
+    if (q.length < 5 || o.length < 2 || !(a >= 0 && a < o.length)) return json({ error: "Savol, kamida 2 ta javob va to'g'ri javob raqami kerak" }, 400);
+    await s.setQEdit(id, { q: q.slice(0, 1000), o: o.map(x => x.slice(0, 300)), a, e: e.slice(0, 2000) }, admin.id); await log("qedit", null, id);
+    return json({ ok: true });
+  }
   if (p === "tickets") return json(await s.tickets(url.searchParams.get("f") === "open" ? "open" : "all"));
   if (p === "reply" && req.method === "POST") {
     const t = await s.ticket(parseInt(body.id, 10)), a = String(body.text || "").trim();
@@ -645,7 +665,7 @@ async function route(req, env) {
         return json(await tryPromo(env, user.id));
       }
       if (url.pathname === "/api/questions")
-        return json({ paid: access, total: QUESTIONS.length, free: FREE_QUESTIONS, questions: access ? QUESTIONS : FREE_LIST, course: COURSE, tickets: TICKETS });
+        return json({ paid: access, total: QUESTIONS.length, free: FREE_QUESTIONS, questions: await withEdits(env, access ? QUESTIONS : FREE_LIST), course: COURSE, tickets: TICKETS });
       if (url.pathname === "/api/prefs" && req.method === "POST") {
         const d = await req.json().catch(() => ({})), p = {};
         if ("remind" in d) p.remind = !!d.remind;
@@ -661,7 +681,8 @@ async function route(req, env) {
       if (url.pathname === "/api/contact" && req.method === "POST") {
         const d = await req.json().catch(() => ({})), t = String(d.text || "").trim();
         if (t.length < 3) return json({ error: "Xabar juda qisqa" }, 400);
-        const r = await newTicket(env, { id: user.id, first_name: user.first_name, username: user.username }, d.kind === "biz" ? "biz" : "q", t.slice(0, 3000), String(d.contact || ""));
+        const kind = d.kind === "biz" ? "biz" : d.kind === "err" ? "err" : "q";
+        const r = await newTicket(env, { id: user.id, first_name: user.first_name, username: user.username }, kind, t.slice(0, 3000), kind === "err" ? String(d.qid || "").slice(0, 20) : String(d.contact || ""));
         return r.error ? json(r, 429) : json(r);
       }
       if (url.pathname === "/api/legal") return json({ owner: (await s.getSetting("owner")) || "", contact: (await s.getSetting("contact")) || "" });
