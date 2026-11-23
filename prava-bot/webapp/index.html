@@ -129,10 +129,72 @@
     #game.cabin .msg { max-width: calc(100vw - 2 * min(17vw, 200px) - 28px); }
   }
   @media (max-width: 380px) { .sigs { gap: 6px; } .sigs button { width: 40px; height: 36px; font-size: 18px; } }
+  /* ===== yangi interfeys: pastki menyu, darslar yo'li, reyting, profil ===== */
+  :root { --accent: #f5b800; --shadow: 0 2px 10px rgba(20,30,60,.08); }
+  body.hasnav .wrap { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
+  #nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 4; display: none; background: var(--card); border-top: 1px solid var(--border);
+    padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); box-shadow: 0 -4px 16px rgba(0,0,0,.06); }
+  body.hasnav #nav { display: flex; justify-content: center; }
+  #nav .in { display: flex; width: 100%; max-width: 560px; }
+  #nav button { flex: 1; background: none; color: var(--muted); padding: 6px 2px; display: flex; flex-direction: column; align-items: center; gap: 2px;
+    font-size: 11.5px; font-weight: 700; border-radius: 12px; }
+  #nav button i { font-style: normal; font-size: 23px; line-height: 1.1; filter: grayscale(.9); opacity: .75; }
+  #nav button.on { color: var(--primary); background: rgba(31,94,255,.10); }
+  #nav button.on i { filter: none; opacity: 1; }
+  #game { z-index: 6; }
+  .topbar { display: flex; align-items: center; justify-content: space-between; margin: 0 0 12px; }
+  .brand { display: flex; align-items: center; gap: 8px; } .brand b { font-size: 19px; } .brand small { display: block; color: var(--muted); font-size: 12px; font-weight: 600; }
+  .brand .logo { font-size: 30px; }
+  .chips { display: flex; gap: 6px; }
+  .chip { display: inline-flex; align-items: center; gap: 4px; padding: 6px 10px; border-radius: 99px; background: var(--card); box-shadow: var(--shadow); font-weight: 800; font-size: 15px; }
+  .chip.off { filter: grayscale(1); opacity: .6; }
+  .card { background: var(--card); border-radius: 16px; padding: 14px; margin: 10px 0; box-shadow: var(--shadow); }
+  .card h3 { margin: 0 0 4px; font-size: 17px; } .card p { margin: 0; font-size: 14px; }
+  .goal { display: flex; gap: 12px; align-items: center; } .goal .gi { font-size: 34px; }
+  .goal.done { background: linear-gradient(135deg, rgba(26,156,85,.16), rgba(26,156,85,.05)); }
+  .how ol { margin: 6px 0 2px; padding-left: 20px; color: var(--muted); font-size: 14px; line-height: 1.55; }
+  .how .x { float: right; background: none; color: var(--muted); font-size: 18px; padding: 0 4px; }
+  .unit { border-radius: 18px; padding: 16px; color: #fff; margin: 18px 0 6px; position: relative; overflow: hidden; box-shadow: 0 6px 16px rgba(0,0,0,.15); }
+  .unit small { opacity: .9; font-weight: 800; letter-spacing: .6px; font-size: 12px; }
+  .unit h3 { margin: 3px 60px 2px 0; font-size: 20px; } .unit p { color: rgba(255,255,255,.9); margin: 0 54px 10px 0; font-size: 13.5px; }
+  .unit .ui { position: absolute; right: 14px; top: 14px; font-size: 34px; width: 52px; height: 52px; display: grid; place-items: center; background: rgba(255,255,255,.2); border-radius: 14px; }
+  .unit .pb { height: 8px; border-radius: 4px; background: rgba(255,255,255,.3); overflow: hidden; } .unit .pb i { display: block; height: 100%; background: #fff; border-radius: 4px; }
+  .path { display: flex; flex-direction: column; align-items: center; padding: 8px 0 4px; }
+  .node { position: relative; display: flex; flex-direction: column; align-items: center; margin: 9px 0; }
+  .node button { width: 66px; height: 62px; border-radius: 50%; font-size: 26px; font-weight: 900; color: #fff; background: var(--c, #2563eb);
+    box-shadow: 0 6px 0 rgba(0,0,0,.22); transition: transform .1s; }
+  .node button:active { transform: translateY(4px); box-shadow: 0 2px 0 rgba(0,0,0,.22); }
+  .node.lock button, .node.prem button { background: #c9ced8; color: #7b8494; }
+  .node.prem button { background: #3b3f4a; color: #ffd54f; }
+  .node.done button { background: var(--c, #2563eb); }
+  .node .lbl { margin-top: 7px; font-size: 12px; color: var(--muted); font-weight: 700; max-width: 150px; text-align: center; line-height: 1.25; }
+  .node .st { color: #f5b800; font-size: 13px; letter-spacing: 1px; height: 14px; margin-top: 2px; }
+  .node.cur button { animation: pulse 1.6s infinite; }
+  .node:has(.bubble) { margin-top: 44px; }
+  @keyframes pulse { 0%,100% { box-shadow: 0 6px 0 rgba(0,0,0,.22), 0 0 0 0 rgba(37,99,235,.45); } 50% { box-shadow: 0 6px 0 rgba(0,0,0,.22), 0 0 0 12px rgba(37,99,235,0); } }
+  .bubble { position: absolute; bottom: calc(100% + 6px); background: var(--accent); color: #222; font-weight: 900; font-size: 13px; padding: 6px 12px;
+    border-radius: 10px; white-space: nowrap; letter-spacing: .5px; box-shadow: 0 3px 8px rgba(0,0,0,.2); }
+  .bubble:after { content: ""; position: absolute; left: 50%; top: 100%; transform: translateX(-50%); border: 6px solid transparent; border-top-color: var(--accent); }
+  .res { text-align: center; padding-top: 18px; } .res .em { font-size: 64px; } .res .stars { font-size: 38px; letter-spacing: 6px; color: #f5b800; margin: 6px 0; }
+  .res .stars .no { color: var(--border); }
+  .gain { display: flex; justify-content: center; gap: 10px; margin: 14px 0; } .gain div { background: var(--card); box-shadow: var(--shadow); border-radius: 14px; padding: 10px 16px; font-weight: 800; font-size: 18px; }
+  .gain small { display: block; font-size: 12px; color: var(--muted); font-weight: 600; }
+  .rrow { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; }
+  .rrow + .rrow { border-top: 1px solid var(--border); border-radius: 0; }
+  .rrow .n { width: 30px; text-align: center; font-weight: 900; color: var(--muted); } .rrow .nm { flex: 1; font-weight: 700; } .rrow .xp { font-weight: 800; }
+  .rrow.me { background: rgba(31,94,255,.12); border-radius: 12px; }
+  .pod { display: flex; justify-content: center; align-items: flex-end; gap: 10px; margin: 8px 0 4px; }
+  .pod div { flex: 1; max-width: 110px; text-align: center; border-radius: 14px 14px 4px 4px; padding: 10px 4px; color: #fff; font-weight: 800; font-size: 13px; }
+  .pod b { display: block; font-size: 26px; } .pod .p1 { background: #f5b800; height: 130px; } .pod .p2 { background: #94a3b8; height: 105px; } .pod .p3 { background: #c2773a; height: 90px; }
+  .ava { width: 64px; height: 64px; border-radius: 50%; background: var(--primary); color: #fff; display: grid; place-items: center; font-size: 28px; font-weight: 900; }
+  .prof { display: flex; gap: 14px; align-items: center; }
+  .sec { margin: 18px 0 6px; font-size: 13px; font-weight: 800; letter-spacing: .6px; color: var(--muted); text-transform: uppercase; }
+  .tile { border-radius: 16px; border: 0; box-shadow: var(--shadow); }
 </style>
 </head>
 <body>
 <div class="wrap" id="app"></div>
+<nav id="nav"><div class="in"></div></nav>
 
 <div id="vz">
   <canvas id="vzcv"></canvas>
@@ -199,37 +261,186 @@ async function api(path, body) {
 async function load() {
   if (!INIT) { app.innerHTML = `<h1>🚦 Yo'l qoidasi</h1><p>Bu ilovani Telegram bot orqali oching.</p>`; return; }
   try { ME = await api("/api/me"); const d = await api("/api/questions"); QS = d.questions; TOTAL = d.total;
+    COURSE = d.course || []; QMAP = new Map(QS.map(q => [String(q.id), q]));
     if (location.hash === "#admin" && ME.admin) Admin.open(); else home(); }
   catch (e) { app.innerHTML = `<h1>Xatolik</h1><p>Ma'lumot yuklanmadi. Botni qayta oching.</p>`; }
 }
 
-function home() {
-  app.innerHTML = `
-    <h1>🚦 Yo'l qoidasi</h1>
-    <p class="slogan">Biz bilan osonroq</p>
-    <p>Salom, ${ME.name ? `<span class="noalif">${esc(ME.name)}</span>` : "do'st"}! ${ME.donor && ME.paymode === "optional" ? `<span class="badge">⭐ Qo'llab-quvvatlovchi</span>` : ME.paid && ME.paymode !== "optional" ? `<span class="badge">To'liq versiya</span>` : ""}</p>
-    <div class="alif">Alifbo: <button onclick="Alif.set('yangi')" data-a="yangi">Ö ö Ş ş Ç ç Ğ ğ</button><button onclick="Alif.set('eski')" data-a="eski">O' o' Sh sh Ch ch G' g'</button></div>
-    ${ME.promo && !ME.paid ? `<div class="explain promo"><b>🎁 Birinchi ${ME.promo.limit} kishiga Premium bepul!</b>
-      <small>Kanalimizga a'zo bo'ling va "Tekshirish"ni bosing. Qolgan joylar: <b>${ME.promo.left}</b></small>
-      <div class="arow"><button class="btn" onclick="Promo.join()">📢 Kanalga a'zo bo'lish</button><button class="btn ghost" onclick="Promo.check(this)">✅ Tekshirish</button></div></div>` : ""}
+// ================= ASOSIY EKRANLAR: pastki menyu (Darslar · Mashq · Reyting · Profil) =================
+let COURSE = [], QMAP = new Map();
+const G = () => ME || {};                                   // xp, streak, today, progress
+const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+const toast = m => tg && tg.showAlert ? tg.showAlert(m) : alert(m);
+
+const Nav = {
+  tab: "learn",
+  tabs: [["learn", "📚", "Darslar"], ["practice", "🎯", "Mashq"], ["rating", "🏆", "Reyting"], ["profile", "👤", "Profil"]],
+  go(t) {
+    this.tab = t; scrollTo(0, 0); ({ learn: () => Learn.show(), practice: practiceView, rating: () => Rating.show(), profile: profileView })[t]();
+    // imtihon/avtodromdan keyin ⚡ va 🔥 yangilansin
+    api("/api/game").then(g => { const ch = JSON.stringify([ME.xp, ME.streak, ME.today]); ME = { ...ME, ...g };
+      if (ch !== JSON.stringify([ME.xp, ME.streak, ME.today]) && this.tab === t && t !== "rating") home(); }).catch(() => {});
+  },
+  draw() {
+    document.querySelector("#nav .in").innerHTML = this.tabs.map(([k, i, l]) =>
+      `<button class="${k === this.tab ? "on" : ""}" onclick="Nav.go('${k}')"><i>${i}</i>${l}</button>`).join("");
+  },
+};
+function home() { Nav.go(Nav.tab); }
+// pastki menyu faqat asosiy 4 ekranda ko'rinadi (test, avtodrom va boshqa ekranlarda yashiriladi)
+new MutationObserver(() => {
+  const on = !!app.firstElementChild?.classList.contains("tabview");
+  document.body.classList.toggle("hasnav", on); if (on) Nav.draw();
+}).observe(app, { childList: true });
+
+function topbar() {
+  const g = G();
+  return `<div class="topbar"><div class="brand"><span class="logo">🚦</span><div><b>Yo'l qoidasi</b><small>Biz bilan osonroq</small></div></div>
+    <div class="chips"><span class="chip ${g.today ? "" : "off"}" onclick="toast('🔥 Ketma-ket kunlar: ${g.streak || 0}. Har kuni kamida bitta dars o\\'ting — zanjir uzilmasin!')">🔥 ${g.streak || 0}</span>
+    <span class="chip" onclick="toast('⚡ XP — tajriba ochkolari. Har bir to\\'g\\'ri javob uchun beriladi. Jami: ${g.xp || 0}')">⚡ ${g.xp || 0}</span></div></div>`;
+}
+const promoCard = () => ME.promo && !ME.paid ? `<div class="explain promo"><b>🎁 Birinchi ${ME.promo.limit} kishiga Premium bepul!</b>
+  <small>Kanalimizga a'zo bo'ling va "Tekshirish"ni bosing. Qolgan joylar: <b>${ME.promo.left}</b></small>
+  <div class="arow"><button class="btn" onclick="Promo.join()">📢 Kanalga a'zo bo'lish</button><button class="btn ghost" onclick="Promo.check(this)">✅ Tekshirish</button></div></div>` : "";
+
+// ---------- DARSLAR YO'LI ----------
+const Learn = {
+  prog(key) { return (G().progress || {})[key]; },                  // [best, total, passed]
+  state(u, i) {
+    const l = u.lessons[i], p = this.prog(l.key);
+    if (!ME.paid && !l.free) return "prem";
+    if (p && p[2]) return "done";
+    if (i === 0 || (this.prog(u.lessons[i - 1].key) || [])[2]) return "cur";
+    return "lock";
+  },
+  stars(p) { if (!p || !p[2]) return ""; const r = p[0] / p[1]; return "★".repeat(r >= 1 ? 3 : r >= 0.9 ? 2 : 1); },
+  show() {
+    const g = G(), shown = !lsGet("howSeen"); let first = null;
+    const OFF = [0, 46, 70, 46, 0, -46, -70, -46];
+    const units = COURSE.map((u, ui) => {
+      const done = u.lessons.filter(l => (this.prog(l.key) || [])[2]).length;
+      const nodes = u.lessons.map((l, i) => {
+        const st = this.state(u, i), p = this.prog(l.key);
+        if (st === "cur" && !first) first = l.key;
+        const icon = st === "done" ? "✓" : st === "lock" ? "🔒" : st === "prem" ? "👑" : i + 1;
+        return `<div class="node ${st}" id="n-${l.key}" style="transform:translateX(${OFF[i % 8]}px)">
+          ${first === l.key ? `<span class="bubble">${p ? "DAVOM ETISH" : "BOSHLASH"}</span>` : ""}
+          <button onclick="Learn.tap('${l.key}')">${icon}</button>
+          <div class="st">${this.stars(p)}</div><div class="lbl">${i + 1}-dars · ${esc(l.title)}</div></div>`;
+      }).join("");
+      return `<div class="unit" style="background:${u.color}"><small>${ui + 1}-BO'LIM · ${done}/${u.lessons.length} DARS</small>
+          <h3>${u.title}</h3><p>${u.desc}</p><span class="ui">${u.icon}</span>
+          <div class="pb"><i style="width:${done / u.lessons.length * 100}%"></i></div></div>
+        <div class="path" style="--c:${u.color}">${nodes}</div>`;
+    }).join("");
+    app.innerHTML = `<div class="tabview">${topbar()}
+      <div class="card goal ${g.today ? "done" : ""}"><span class="gi">${g.today ? "✅" : "🎯"}</span><div>
+        <h3>${g.today ? "Bugungi maqsad bajarildi!" : "Bugungi maqsad: 1 ta dars"}</h3>
+        <p>${g.today ? `🔥 ${g.streak} kun ketma-ket. Ertaga ham davom eting!` : g.streak ? `🔥 ${g.streak} kunlik zanjiringiz bor — bugun ham dars o'tib, uni uzmang.` : "Birinchi darsdan boshlang — atigi 10 ta savol."}</p></div></div>
+      ${shown ? `<div class="card how"><button class="x" onclick="lsSet('howSeen',1);this.parentElement.remove()">✕</button><h3>📖 Qanday o'qiladi?</h3><ol>
+        <li>Darsni bosing — 10 ta savol, har biriga izoh va qoida matni.</li>
+        <li>80% to'g'ri javob bersangiz — keyingi dars ochiladi.</li>
+        <li>Har bir to'g'ri javob — ⚡ XP. Har kuni o'qing — 🔥 zanjir o'sadi.</li>
+        <li>Haftaning eng faollari — 🏆 Reytingda.</li></ol></div>` : ""}
+      ${promoCard()}
+      ${units}
+      ${!ME.paid ? `<div class="card" style="text-align:center"><h3>👑 Barcha ${COURSE.reduce((a, u) => a + u.lessons.length, 0)} ta dars</h3>
+        <p>Har bo'limning 1-darsi bepul. Qolganlari — to'liq versiyada.</p><button class="btn" onclick="buy()">⭐ To'liq versiyani ochish</button></div>` : ""}
+      <p style="text-align:center;font-size:13px;margin:16px 0 4px">Har bir darsda 80% natija — keyingi bosqichga yo'l 🚗</p></div>`;
+    if (first) setTimeout(() => { const n = document.getElementById("n-" + first); n && n.scrollIntoView({ block: "center" }); }, 50);
+  },
+  find(key) { for (const u of COURSE) { const i = u.lessons.findIndex(l => l.key === key); if (i >= 0) return { u, i, l: u.lessons[i] }; } return null; },
+  tap(key) {
+    const f = this.find(key); if (!f) return; const st = this.state(f.u, f.i);
+    if (st === "prem") return askYes("👑 Bu dars to'liq versiyada. Ochishni xohlaysizmi?").then(y => y && buy());
+    if (st === "lock") return toast("🔒 Avval oldingi darsni 80% natija bilan o'ting.");
+    this.start(key);
+  },
+  start(key) {
+    const f = this.find(key), list = f.l.ids.map(id => QMAP.get(id)).filter(Boolean);
+    if (!list.length) return toast("Dars savollari yuklanmadi. Ilovani qayta oching.");
+    Test.st = { mode: "lesson", key, title: `${f.i + 1}-dars · ${f.l.title}`, list: shuffle(list), i: 0, ok: 0, err: 0, done: false };
+    clearInterval(Test.timer); scrollTo(0, 0); Test.render();
+  },
+  next(key) {
+    const f = this.find(key); if (!f) return home();
+    const n = f.u.lessons[f.i + 1] ? { u: f.u, i: f.i + 1 } : (() => { const k = COURSE.indexOf(f.u) + 1; return COURSE[k] ? { u: COURSE[k], i: 0 } : null; })();
+    if (!n) return home();
+    const st = this.state(n.u, n.i);
+    if (st === "prem") return askYes("👑 Keyingi dars to'liq versiyada. Ochishni xohlaysizmi?").then(y => y ? buy() : home());
+    if (st === "lock") return home();
+    this.start(n.u.lessons[n.i].key);
+  },
+  async finish(s) {
+    const n = s.list.length, pct = Math.round(s.ok / n * 100), pass = s.ok / n >= 0.8;
+    app.innerHTML = `<div class="res"><p>Natija saqlanmoqda...</p></div>`;
+    let r = null; try { r = await api("/api/lesson", { key: s.key, correct: s.ok }); ME = { ...ME, ...r }; } catch (e) {}
+    const stars = pass ? (s.ok === n ? 3 : pct >= 90 ? 2 : 1) : 0;
+    app.innerHTML = `<div class="res">
+      <div class="em">${pass ? (stars === 3 ? "🏆" : "🎉") : "💪"}</div>
+      <h1>${pass ? "Dars o'tildi!" : "Yana bir urinib ko'ring"}</h1>
+      <div class="stars">${[1, 2, 3].map(k => `<span class="${k <= stars ? "" : "no"}">★</span>`).join("")}</div>
+      <div class="big">${s.ok} / ${n}</div>
+      <p>${pass ? (s.ok === n ? "Mukammal! Birorta ham xato yo'q." : "Keyingi dars ochildi.") : `Keyingi dars ochilishi uchun kamida ${Math.ceil(n * 0.8)} ta to'g'ri javob kerak. Izohlarni o'qib, qayta urinib ko'ring.`}</p>
+      ${r ? `<div class="gain"><div>⚡ +${r.gained}<small>XP</small></div><div>🔥 ${r.streak}<small>kun ketma-ket</small></div></div>` : `<p style="color:var(--bad)">Natija saqlanmadi (internet?).</p>`}
+      ${pass ? `<button class="btn" onclick="Learn.next('${s.key}')">Keyingi dars →</button><button class="btn ghost" onclick="Learn.start('${s.key}')">Qaytadan</button>`
+             : `<button class="btn" onclick="Learn.start('${s.key}')">Qaytadan urinish</button>`}
+      <button class="btn ghost" onclick="Nav.go('learn')">Darslarga qaytish</button></div>`;
+  },
+};
+
+// ---------- MASHQ ----------
+function practiceView() {
+  app.innerHTML = `<div class="tabview">${topbar()}
+    <h1>🎯 Mashq</h1><p>O'zingiz tanlang: haydash, vaziyatlar yoki testlar.</p>
+    <button class="tile" onclick="carSelect()"><span class="ic">🏁</span><div><b>3D avtodrom</b><span>"B" toifaning 12 ta rasmiy mashqi — rul, pedallar, uzatma</span></div></button>
+    <button class="tile" onclick="Vz.open()"><span class="ic">🎬</span><div><b>3D vaziyatli savollar</b><span>Kim birinchi o'tadi? Xato javobda — to'qnashuv</span></div></button>
+    <button class="tile" onclick="Test.start('practice')"><span class="ic">📘</span><div><b>Mavzu bo'yicha test</b><span>${QS.length} ta savol${QS.length > 20 ? `, ${new Set(QS.map(q => q.t)).size} ta mavzu` : ""} — izoh va YHQ matni bilan</span></div></button>
+    <button class="tile" onclick="${ME.paid ? "Test.start('exam')" : "buy()"}"><span class="ic">⏱</span><div><b>Imtihon ${ME.paid ? "" : "👑"}</b><span>Haqiqiy imtihondek: 20 ta savol, 25 daqiqa, 2 tagacha xato</span></div></button>
+    <div class="stats"><div class="stat"><b>${ME.best_test || 0}/20</b>eng yaxshi imtihon</div><div class="stat"><b>${ME.best_drive ? ME.best_drive + " s" : "—"}</b>eng tez avtodrom</div></div>
+  </div>`;
+}
+
+// ---------- REYTING ----------
+const Rating = {
+  async show() {
+    app.innerHTML = `<div class="tabview">${topbar()}<h1>🏆 Haftalik reyting</h1><p>Yuklanmoqda...</p></div>`;
+    let d; try { d = await api("/api/rating"); } catch (e) { app.innerHTML = `<div class="tabview">${topbar()}<h1>🏆 Reyting</h1><p>Yuklanmadi. Keyinroq urinib ko'ring.</p></div>`; return; }
+    if (Nav.tab !== "rating") return;
+    const t = d.top, pod = t.slice(0, 3), nm = r => `<span class="noalif">${esc(r.name)}</span>`;
+    app.innerHTML = `<div class="tabview">${topbar()}
+      <h1>🏆 Haftalik reyting</h1><p>Har bir to'g'ri javob — ⚡ XP. Reyting har dushanba yangidan boshlanadi.</p>
+      ${pod.length ? `<div class="pod">${[1, 0, 2].filter(i => pod[i]).map(i => `<div class="p${i + 1}">${["🥇", "🥈", "🥉"][i]}<b>${pod[i].xp}</b>${nm(pod[i])}</div>`).join("")}</div>` : ""}
+      <div class="card" style="padding:4px">${t.length ? t.map((r, i) => `<div class="rrow ${r.id === ME.id ? "me" : ""}"><span class="n">${i + 1}</span><span class="nm">${nm(r)}${r.id === ME.id ? " (siz)" : ""}</span><span class="xp">⚡ ${r.xp}</span></div>`).join("")
+        : `<p style="padding:12px">Bu hafta hali hech kim XP to'plamagan. Birinchi bo'ling! 🚀</p>`}</div>
+      <div class="card"><h3>Sizning o'rningiz: ${d.me.rank ? d.me.rank + "-o'rin" : "—"}</h3><p>Bu hafta: ⚡ ${d.me.xp} XP</p></div>
+      <div class="card"><h3>⚡ XP qanday olinadi?</h3><p>• Darsdagi har bir to'g'ri javob — 10 XP, dars o'tilsa +20<br>• Takrorlangan dars — har javob 3 XP<br>• Imtihondan yoki avtodromdan o'tish — 50 XP</p></div>
+    </div>`;
+  },
+};
+
+// ---------- PROFIL ----------
+function profileView() {
+  const g = G(), passed = Object.values(g.progress || {}).filter(p => p[2]).length, total = COURSE.reduce((a, u) => a + u.lessons.length, 0);
+  const status = ME.paymode === "optional" ? (ME.donor ? "⭐ Qo'llab-quvvatlovchi" : "Barcha bo'limlar bepul") : ME.paid ? "👑 To'liq versiya" : "Bepul versiya";
+  app.innerHTML = `<div class="tabview">${topbar()}
+    <div class="card prof"><div class="ava noalif">${esc((ME.name || "?").trim().charAt(0).toUpperCase() || "?")}</div>
+      <div><h3 class="noalif">${esc(ME.name || "Foydalanuvchi")}</h3><span class="badge">${status}</span></div></div>
+    <div class="stats g3"><div class="stat"><b>⚡ ${g.xp || 0}</b>jami XP</div><div class="stat"><b>🔥 ${g.streak || 0}</b>kun ketma-ket</div><div class="stat"><b>${passed}/${total}</b>dars o'tildi</div>
+      <div class="stat"><b>${ME.best_test || 0}/20</b>imtihon</div><div class="stat"><b>${ME.best_drive ? ME.best_drive + " s" : "—"}</b>avtodrom</div><div class="stat"><b>⚡ ${g.week_xp || 0}</b>bu hafta</div></div>
+    ${promoCard()}
+    ${ME.paymode === "optional" ? `<div class="card"><h3>💛 Loyihani qo'llab-quvvatlash</h3><p>Barcha bo'limlar bepul. Loyiha yoqqan bo'lsa, xohishingizga ko'ra yordam bering.</p>
+        <button class="btn ghost" onclick="buy()">⭐ Qo'llab-quvvatlash (${ME.price} Stars)</button></div>`
+      : ME.paid ? "" : `<div class="card"><h3>👑 To'liq versiya</h3><p>Barcha ${total} ta dars, ${TOTAL} ta savol, imtihon rejimi va barcha 3D vaziyatlar.</p>
+        <button class="btn" onclick="buy()">⭐ Ochish — ${ME.price} Stars</button></div>`}
+    <div class="sec">Sozlamalar</div>
+    <div class="card"><h3>🔤 Alifbo</h3><p>Savollar qaysi yozuvda ko'rsatilsin?</p>
+      <div class="alif" style="margin-top:8px"><button onclick="Alif.set('yangi')" data-a="yangi">Ö ö Ş ş Ç ç Ğ ğ</button><button onclick="Alif.set('eski')" data-a="eski">O' o' Sh sh Ch ch G' g'</button></div></div>
     ${ME.admin ? `<button class="tile" onclick="Admin.open()"><span class="ic">🛠</span><div><b>Admin panel</b><span>Statistika, foydalanuvchilar, narx, xabar yuborish</span></div></button>` : ""}
-    <button class="tile" onclick="carSelect()"><span class="ic">🏁</span><div><b>Avtodrom</b>
-      <span>3D: "B" toifaning 12 ta rasmiy mashqi</span></div></button>
-    <button class="tile" onclick="Vz.open()"><span class="ic">🎬</span><div><b>Vaziyatli savollar (3D)</b>
-      <span>Kim birinchi o'tadi? Xato javobda — to'qnashuv</span></div></button>
-    <button class="tile" onclick="Test.start('practice')"><span class="ic">📘</span><div><b>Mashq testi</b>
-      <span>${QS.length} ta savol${QS.length > 20 ? `, ${new Set(QS.map(q => q.t)).size} ta mavzu` : ""}, izoh va YHQ matni bilan</span></div></button>
-    <button class="tile" onclick="${ME.paid ? "Test.start('exam')" : "buy()"}"><span class="ic">⏱</span><div><b>Imtihon ${ME.paid ? "" : "🔒"}</b>
-      <span>20 ta savol, 25 daqiqa, 2 tagacha xato</span></div></button>
-    <div class="stats">
-      <div class="stat"><b>${ME.best_test || 0}/20</b>eng yaxshi test</div>
-      <div class="stat"><b>${ME.best_drive ? ME.best_drive + " s" : "—"}</b>eng tez avtodrom</div>
-    </div>
-    ${ME.paymode === "optional"
-      ? `<p>Barcha bo'limlar bepul. Loyiha sizga yoqqan bo'lsa, xohishingizga ko'ra qo'llab-quvvatlashingiz mumkin.</p>
-      <button class="btn ghost" onclick="buy()">⭐ Qo'llab-quvvatlash (${ME.price} Stars)</button>`
-      : ME.paid ? "" : `<p>Bepul: ${QS.length} ta savol va avtodrom. To'liq versiyada — barcha ${TOTAL} savol va imtihon.</p>
-      <button class="btn" onclick="buy()">⭐ To'liq versiyani ochish</button>`}`;
+    <div class="card"><h3>💬 Yordam</h3><p>Savol yoki taklif bo'lsa — botga yozing. To'lov masalasida: /paysupport</p></div>
+  </div>`;
+  Alif.mark();
 }
 
 const Promo = {
@@ -299,6 +510,7 @@ const Test = {
     app.innerHTML = `
       <div class="top"><span>${s.i + 1} / ${s.list.length}</span>
         <span>${s.mode === "exam" ? `⏱ <b id="time"></b> · ❌ ${s.err}/2` : `✅ ${s.ok} · ❌ ${s.err}`}</span></div>
+      ${s.mode === "lesson" ? `<p style="margin:2px 0 0;font-weight:700">📚 ${esc(s.title)}</p>` : ""}
       <div class="bar"><i style="width:${s.i / s.list.length * 100}%"></i></div>
       ${q.s ? `<div class="sign">${SIGN[q.s] || ""}</div>` : ""}
       ${q.im && window.ROADSIGN ? `<div class="qimg noalif">${q.im.map(k => (k[0] === "S" ? ROADSIGN : ROADMARK)(k.slice(2)) || "").join("")}</div>` : ""}
@@ -318,13 +530,18 @@ const Test = {
     tg && tg.HapticFeedback && tg.HapticFeedback.notificationOccurred(k === q.a ? "success" : "error");
     if (s.mode === "exam" && s.err > 2) return setTimeout(() => this.finish("2 tadan ko'p xato"), 800);
     const last = s.i === s.list.length - 1;
-    document.getElementById("after").innerHTML = (s.mode === "practice" ? `<div class="explain">💡 ${esc(q.e)}${window.RULE_ANIM ? (a => a ? `<div class="anim">${a}</div>` : "")(RULE_ANIM(q.src, q.t)) : ""}${q.iq ? `<div class="quote">📜 YHQ: «${esc(q.iq)}»</div>` : ""}${q.src ? `<small>📖 Manba: YHQ, ${esc(q.src)}</small>` : ""}</div>` : "") +
+    document.getElementById("after").innerHTML = (s.mode !== "exam" ? `<div class="explain">💡 ${esc(q.e)}${window.RULE_ANIM ? (a => a ? `<div class="anim">${a}</div>` : "")(RULE_ANIM(q.src, q.t)) : ""}${q.iq ? `<div class="quote">📜 YHQ: «${esc(q.iq)}»</div>` : ""}${q.src ? `<small>📖 Manba: YHQ, ${esc(q.src)}</small>` : ""}</div>` : "") +
       `<button class="btn" onclick="Test.next()">${last ? "Natija" : "Keyingisi →"}</button>`;
   },
   next() { const s = this.st; if (s.i === s.list.length - 1) return this.finish(); s.i++; this.render(); },
-  quit() { clearInterval(this.timer); home(); },
+  quit() {
+    clearInterval(this.timer);
+    if (this.st && this.st.mode === "lesson" && this.st.i > 0 && !this.st.done) return askYes("Darsdan chiqasizmi? Natija saqlanmaydi.").then(y => y && home());
+    home();
+  },
   async finish(reason) {
     const s = this.st; if (s.done) return; s.done = true; clearInterval(this.timer);
+    if (s.mode === "lesson") return Learn.finish(s);
     const exam = s.mode === "exam", pass = exam && !reason && s.err <= 2;
     if (exam) { try { ME = { ...ME, ...(await api("/api/result", { kind: "test", score: s.ok })) }; } catch (e) {} }
     app.innerHTML = `

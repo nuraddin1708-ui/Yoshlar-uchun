@@ -3,8 +3,17 @@
 // Mini App fayllarini (../webapp) Cloudflare o'zi beradi — wrangler.toml dagi [assets].
 import { DurableObject } from "cloudflare:workers";
 import QUESTIONS from "../../questions.json";
+import { buildCourse, PASS } from "./course.js";
 
-const FREE_QUESTIONS = 10;
+// Darslar yo'li; bepul qism — har bo'limning 1-darsi
+const COURSE = buildCourse(QUESTIONS);
+const LESSONS = new Map(COURSE.flatMap(u => u.lessons.map((l, i) => [l.key, { ...l, unit: u.id, idx: i }])));
+const FREE_IDS = new Set(COURSE.flatMap(u => u.lessons.filter(l => l.free).flatMap(l => l.ids)));
+const FREE_LIST = QUESTIONS.filter(q => FREE_IDS.has(String(q.id)));
+const FREE_QUESTIONS = FREE_LIST.length;
+const DAY_XP_CAP = 2000;              // bir kunda eng ko'p XP (reytingni sun'iy oshirishdan himoya)
+const dayNo = () => Math.floor((Date.now() / 1000 + 5 * 3600) / 86400);   // Toshkent vaqti bo'yicha kun
+const weekNo = d => Math.floor((d + 3) / 7);                               // dushanbadan boshlanadigan hafta
 const BATCH = 25;                     // ommaviy xabar: bitta alarm'da nechta xabar (bepul tarif: 50 ta tashqi so'rov)
 // Yangi alifbo (ö, ğ, ş, ç): bot xabarlari shu alifboda yuboriladi (Mini App'dagi standart bilan bir xil)
 const ab = t => t.replace(/O[ʻ‘’']/g, "Ö").replace(/o[ʻ‘’']/g, "ö").replace(/G[ʻ‘’']/g, "Ğ").replace(/g[ʻ‘’']/g, "ğ")
@@ -22,10 +31,11 @@ export class Store extends DurableObject {
       id INTEGER PRIMARY KEY, name TEXT, paid INTEGER DEFAULT 0, paid_at INTEGER,
       charge_id TEXT, best_test INTEGER DEFAULT 0, best_drive INTEGER)`);
     // yangi ustunlar (eski bazaga ham qo'shiladi)
-    for (const col of ["created_at INTEGER", "last_seen INTEGER", "paid_amount INTEGER", "username TEXT", "gift INTEGER DEFAULT 0", "blocked INTEGER DEFAULT 0", "banned INTEGER DEFAULT 0", "promo INTEGER DEFAULT 0"])
+    for (const col of ["created_at INTEGER", "last_seen INTEGER", "paid_amount INTEGER", "username TEXT", "gift INTEGER DEFAULT 0", "blocked INTEGER DEFAULT 0", "banned INTEGER DEFAULT 0", "promo INTEGER DEFAULT 0", "xp INTEGER DEFAULT 0", "week INTEGER DEFAULT 0", "week_xp INTEGER DEFAULT 0", "day INTEGER DEFAULT 0", "day_xp INTEGER DEFAULT 0", "streak INTEGER DEFAULT 0", "last_day INTEGER DEFAULT 0"])
       try { this.sql.exec(`ALTER TABLE users ADD COLUMN ${col}`); } catch (e) { /* allaqachon bor */ }
     this.sql.exec(`CREATE TABLE IF NOT EXISTS payments (charge_id TEXT PRIMARY KEY, user_id INTEGER, amount INTEGER, at INTEGER, refunded INTEGER DEFAULT 0)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS settings (k TEXT PRIMARY KEY, v TEXT)`);
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS progress (user_id INTEGER, key TEXT, best INTEGER, total INTEGER, passed INTEGER DEFAULT 0, at INTEGER, PRIMARY KEY (user_id, key))`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS audit (id INTEGER PRIMARY KEY, at INTEGER, admin INTEGER, action TEXT, target INTEGER, info TEXT)`);
     this.hits = new Map();             // so'rovlar chastotasi (xotirada; Durable Object bitta nusxa bo'lgani uchun ishonchli)
     this.sql.exec(`CREATE TABLE IF NOT EXISTS broadcast (id INTEGER PRIMARY KEY, text TEXT, cursor INTEGER DEFAULT 0, sent INTEGER DEFAULT 0, failed INTEGER DEFAULT 0, total INTEGER, started INTEGER, done INTEGER DEFAULT 0)`);
@@ -58,7 +68,8 @@ export class Store extends DurableObject {
   saveResult(id, kind, score, passed, time, access) {
     const u = this.getUser(id);
     if (kind === "test" && (u.paid || access)) this.sql.exec("UPDATE users SET best_test = MAX(best_test, ?) WHERE id = ?", score, id);
-    else if (kind === "drive" && passed)
+    if (passed && (kind === "drive" || (kind === "test" && score >= 18))) this.addXp(id, 50);
+    if (kind === "drive" && passed)
       this.sql.exec("UPDATE users SET best_drive = CASE WHEN best_drive IS NULL OR best_drive > ? THEN ? ELSE best_drive END WHERE id = ?", time, time, id);
     return this.getUser(id);
   }
@@ -106,6 +117,43 @@ export class Store extends DurableObject {
     if (on) this.sql.exec("UPDATE users SET paid = 1, gift = 1, paid_at = ? WHERE id = ?", now(), id);
     else this.sql.exec("UPDATE users SET paid = 0, gift = 0 WHERE id = ?", id);
     return this.sql.exec("SELECT id, paid, gift FROM users WHERE id = ?", id).toArray()[0];
+  }
+  // --- o'yinlashtirish: XP, ketma-ket kunlar, darslar ---
+  addXp(id, amount) {
+    const d = dayNo(), w = weekNo(d);
+    const u = this.sql.exec("SELECT xp, week, week_xp, day, day_xp, streak, last_day FROM users WHERE id = ?", id).toArray()[0]; if (!u) return null;
+    let dayXp = u.day === d ? u.day_xp : 0, weekXp = u.week === w ? u.week_xp : 0;
+    const add = Math.max(0, Math.min(amount, DAY_XP_CAP - dayXp));
+    let streak = u.streak, last = u.last_day;
+    if (u.last_day !== d) { streak = u.last_day === d - 1 ? u.streak + 1 : 1; last = d; }
+    this.sql.exec("UPDATE users SET xp = xp + ?, week = ?, week_xp = ?, day = ?, day_xp = ?, streak = ?, last_day = ? WHERE id = ?",
+      add, w, weekXp + add, d, dayXp + add, streak, last, id);
+    return { gained: add, xp: u.xp + add, streak };
+  }
+  game(id) {
+    const d = dayNo(), u = this.sql.exec("SELECT xp, week, week_xp, streak, last_day FROM users WHERE id = ?", id).toArray()[0] || {};
+    const streak = u.last_day >= d - 1 ? u.streak || 0 : 0;          // kecha ham o'qimagan bo'lsa — zanjir uzilgan
+    const prog = {}; for (const r of this.sql.exec("SELECT key, best, total, passed FROM progress WHERE user_id = ?", id)) prog[r.key] = [r.best, r.total, r.passed];
+    return { xp: u.xp || 0, week_xp: u.week === weekNo(d) ? u.week_xp : 0, streak, today: u.last_day === d, progress: prog };
+  }
+  saveLesson(id, key, correct, total) {
+    this.getUser(id);
+    const old = this.sql.exec("SELECT best, passed FROM progress WHERE user_id = ? AND key = ?", id, key).toArray()[0];
+    const passed = correct / total >= PASS ? 1 : 0, first = passed && !(old && old.passed);
+    this.sql.exec(`INSERT INTO progress (user_id, key, best, total, passed, at) VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT(user_id, key) DO UPDATE SET best = MAX(best, excluded.best), total = excluded.total, passed = MAX(passed, excluded.passed), at = excluded.at`,
+      id, key, correct, total, passed, now());
+    const x = this.addXp(id, first ? correct * 10 + 20 : correct * 3);   // takrorlash ham foydali, lekin kamroq XP
+    return { passed: !!passed, first: !!first, gained: x.gained, ...this.game(id) };
+  }
+  rating(id) {
+    const w = weekNo(dayNo());
+    const top = this.sql.exec("SELECT id, name, week_xp FROM users WHERE week = ? AND week_xp > 0 AND banned = 0 ORDER BY week_xp DESC, id LIMIT 50", w).toArray()
+      .map(r => ({ id: r.id, name: String(r.name || "—").split(/\s+/)[0].slice(0, 20), xp: r.week_xp }));
+    const me = this.sql.exec("SELECT week, week_xp FROM users WHERE id = ?", id).toArray()[0];
+    const myXp = me && me.week === w ? me.week_xp : 0;
+    const rank = myXp > 0 ? this.sql.exec("SELECT COUNT(*) n FROM users WHERE week = ? AND week_xp > ? AND banned = 0", w, myXp).toArray()[0].n + 1 : null;
+    return { top, me: { xp: myXp, rank } };
   }
   // kanal aksiyasi: birinchi N kishiga Premium (bir marta, atomar — Durable Object ichida)
   promoCount() { return this.sql.exec("SELECT COUNT(*) n FROM users WHERE promo = 1").toArray()[0].n; }
@@ -303,7 +351,7 @@ async function onUpdate(env, origin, up) {
   if (cmd === "/start") {
     const u = await store(env).getUser(m.from.id, m.from.first_name || "", m.from.username || "");
     const status = (await payMode(env)) === "optional" ? "✅ Barcha bo'limlar bepul ochiq." : u.paid ? "✅ To'liq versiya ochilgan." :
-      `Bepul: ${FREE_QUESTIONS} ta savol va avtodromda mashq.\nTo'liq versiya: barcha ${QUESTIONS.length} savol va imtihon rejimi.`;
+      `Bepul: har bo'limning 1-darsi (${FREE_QUESTIONS} ta savol), avtodrom va 3 ta 3D vaziyat.\nTo'liq versiya: barcha ${QUESTIONS.length} savol va imtihon rejimi.`;
     await tg(env, "sendMessage", { chat_id: m.chat.id, reply_markup: await menu(env, origin, u),
       text: `Assalomu alaykum, ${m.from.first_name || ""}! 👋\n` + ab(`🚦 Yo'l qoidasi — biz bilan osonroq!\n\n` +
         `Prava imtihoniga tayyorlaning: avtodromda mashina haydang va testlarni yeching.\n\n${status}`) });
@@ -423,21 +471,31 @@ async function route(req, env) {
       if (u.banned) return json({ error: "Hisobingiz bloklangan" }, 403);
       const mode = await payMode(env), access = u.paid || mode === "optional";
       if (url.pathname === "/api/me") { const P = await promo(env);
-        return json({ ...u, paid: access, donor: u.paid, paymode: mode, admin: isAdmin(env, user.id), price: await price(env),
+        return json({ ...u, ...(await s.game(user.id)), paid: access, donor: u.paid, paymode: mode, admin: isAdmin(env, user.id), price: await price(env),
           promo: P.on && P.left > 0 ? { channel: P.channel, url: chanUrl(P.channel), left: P.left, limit: P.limit } : null }); }
       if (url.pathname === "/api/promo" && req.method === "POST") {
         if (!(await s.hit("promo:" + user.id, 6, 60))) return json({ ok: false, msg: "Biroz kuting va qayta urinib ko'ring." }, 429);
         return json(await tryPromo(env, user.id));
       }
       if (url.pathname === "/api/questions")
-        return json({ paid: access, total: QUESTIONS.length, questions: access ? QUESTIONS : QUESTIONS.slice(0, FREE_QUESTIONS) });
+        return json({ paid: access, total: QUESTIONS.length, free: FREE_QUESTIONS, questions: access ? QUESTIONS : FREE_LIST, course: COURSE });
+      if (url.pathname === "/api/game") return json(await s.game(user.id));
+      if (url.pathname === "/api/rating") return json(await s.rating(user.id));
+      if (url.pathname === "/api/lesson" && req.method === "POST") {
+        if (!(await s.hit("lesson:" + user.id, 20, 60))) return json({ error: "Juda tez. Biroz kuting." }, 429);
+        const d = await req.json().catch(() => ({})), L = LESSONS.get(String(d.key || ""));
+        if (!L) return json({ error: "Dars topilmadi" }, 400);
+        if (!L.free && !access) return json({ error: "Bu dars to'liq versiyada" }, 403);
+        const total = L.ids.length, correct = Math.max(0, Math.min(total, parseInt(d.correct, 10) || 0));
+        return json(await s.saveLesson(user.id, L.key, correct, total));
+      }
       if (url.pathname === "/api/result" && req.method === "POST") {
         const d = await req.json().catch(() => ({}));
         // natijalar chegarasi: test 0–20 ball, avtodrom 30 soniya – 15 daqiqa
         const kind = d.kind === "drive" ? "drive" : d.kind === "test" ? "test" : null;
         if (!kind) return json({ error: "kind" }, 400);
         const score = Math.max(0, Math.min(20, parseInt(d.score, 10) || 0)), time = parseInt(d.time, 10) || 0;
-        const passed = !!d.passed && (kind !== "drive" || (time >= 30 && time <= 900));
+        const passed = !!d.passed && (kind !== "drive" || (time >= 30 && time <= 900)) && (kind !== "test" || access);
         const r = await s.saveResult(user.id, kind, score, passed, time, access);
         return json({ ...r, paid: access, donor: r.paid, paymode: mode, admin: isAdmin(env, user.id) });
       }
