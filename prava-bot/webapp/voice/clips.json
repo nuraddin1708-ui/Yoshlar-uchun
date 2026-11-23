@@ -1,0 +1,250 @@
+{
+"Xato.": {
+"f": "v01.mp3",
+"t": "Xato."
+},
+"Minus 5 ball.": {
+"f": "v02.mp3",
+"t": "Minus besh ball."
+},
+"Minus 10 ball.": {
+"f": "v03.mp3",
+"t": "Minus o'n ball."
+},
+"Minus 20 ball.": {
+"f": "v04.mp3",
+"t": "Minus yigirma ball."
+},
+"2.5 \"STOP\" belgisi: to'xtash chizig'i oldida to'xtamadingiz": {
+"f": "v05.mp3",
+"t": "STOP belgisi oldida, to'xtash chizig'ida to'xtamadingiz."
+},
+"3.24: belgigacha 20 km/soatgacha sekinlashmadingiz": {
+"f": "v06.mp3",
+"t": "Belgigacha tezlikni soatiga yigirma kilometrgacha kamaytirmadingiz."
+},
+"3.24: tezlik 40 km/soatdan oshdi": {
+"f": "v07.mp3",
+"t": "Tezlik soatiga qirq kilometrdan oshib ketdi."
+},
+"4.7: eng kam tezlikka (20 km/soat) erishmadingiz": {
+"f": "v08.mp3",
+"t": "Eng kam tezlikka, soatiga yigirma kilometrga erishmadingiz."
+},
+"45-band: harakatni boshlashdan oldin chap burilish chirog'ini yoqmadingiz": {
+"f": "v09.mp3",
+"t": "Harakatni boshlashdan oldin chap burilish chirog'ini yoqmadingiz."
+},
+"45-band: o'ngga burilishdan oldin o'ng burilish chirog'ini yoqmadingiz": {
+"f": "v10.mp3",
+"t": "O'ngga burilishdan oldin o'ng burilish chirog'ini yoqmadingiz."
+},
+"45-band: to'xtash joyidan chiqishdan oldin chap burilish chirog'ini yoqmadingiz": {
+"f": "v11.mp3",
+"t": "To'xtash joyidan chiqishdan oldin chap burilish chirog'ini yoqmadingiz."
+},
+"45-band: to'xtash joyiga kirishdan oldin o'ng burilish chirog'ini yoqmadingiz": {
+"f": "v12.mp3",
+"t": "To'xtash joyiga kirishdan oldin o'ng burilish chirog'ini yoqmadingiz."
+},
+"9-band: harakat vaqtida xavfsizlik kamarini yechdingiz": {
+"f": "v13.mp3",
+"t": "Harakat vaqtida xavfsizlik kamarini yechdingiz."
+},
+"9-band: harakatni boshlashdan oldin xavfsizlik kamarini taqmadingiz": {
+"f": "v14.mp3",
+"t": "Harakatni boshlashdan oldin xavfsizlik kamarini taqmadingiz."
+},
+"Avariya mashqi uchun tezlik kamida 15 km/soat bo'lishi kerak": {
+"f": "v15.mp3",
+"t": "Avariya mashqi uchun tezlik kamida soatiga o'n besh kilometr bo'lishi kerak."
+},
+"Avariya signalida kech tormoz berdingiz (1 soniyadan ko'p)": {
+"f": "v16.mp3",
+"t": "Avariya signalida kech tormoz berdingiz."
+},
+"Avtodromda tezlik 20 km/soatdan oshmasligi kerak (3.24 belgisi)": {
+"f": "v17.mp3",
+"t": "Avtodromda tezlik soatiga yigirma kilometrdan oshmasligi kerak."
+},
+"Chegara chizig'ini bosdingiz (bordyurga tegdingiz)": {
+"f": "v18.mp3",
+"t": "Chegara chizig'ini bosdingiz."
+},
+"Estakadada orqaga ketib qoldingiz (0,3 m dan ko'p)": {
+"f": "v19.mp3",
+"t": "Estakadada orqaga ketib qoldingiz."
+},
+"Estakadada to'xtash chizig'i oldida to'xtamadingiz": {
+"f": "v20.mp3",
+"t": "Estakadada to'xtash chizig'i oldida to'xtamadingiz."
+},
+"Finish maydonida (10 m) to'xtamadingiz": {
+"f": "v21.mp3",
+"t": "Finish maydonida to'xtamadingiz."
+},
+"Parkovka mashqi bajarilmadi": {
+"f": "v22.mp3",
+"t": "Parkovka mashqi bajarilmadi."
+},
+"Piyodalar o'tish joyida piyodaga yo'l bermadingiz": {
+"f": "v23.mp3",
+"t": "Piyodalar o'tish joyida piyodaga yo'l bermadingiz."
+},
+"Svetoforning qizil ishorasida to'xtash chizig'idan o'tdingiz": {
+"f": "v24.mp3",
+"t": "Svetoforning qizil ishorasida to'xtash chizig'idan o'tdingiz."
+},
+"Mashinani bordyurga yaqinroq (nazorat chizig'idan o'tib) qo'ying": {
+"f": "v25.mp3",
+"t": "Mashinani bordyurga yaqinroq qo'ying."
+},
+"Uzatmani almashtirish uchun tormoz pedalini bosib turing": {
+"f": "v26.mp3",
+"t": "Uzatmani almashtirish uchun tormoz pedalini bosib turing."
+},
+"Uzatmani almashtirishdan oldin to'liq to'xtang": {
+"f": "v27.mp3",
+"t": "Uzatmani almashtirishdan oldin to'liq to'xtang."
+},
+"Boksga kirdingiz. Endi chiqib, chorrahaga qayting": {
+"f": "v28.mp3",
+"t": "Boksga kirdingiz. Endi chiqib, chorrahaga qayting."
+},
+"Parkovka bajarildi. Endi yo'lga chiqib, davom eting": {
+"f": "v29.mp3",
+"t": "Parkovka bajarildi. Endi yo'lga chiqib, davom eting."
+},
+"Tezlashish bo'lagi bajarildi": {
+"f": "v30.mp3",
+"t": "Tezlashish bo'lagi bajarildi."
+},
+"To'xtadingiz. Endi orqaga ketmasdan joyidan qo'zg'aling": {
+"f": "v31.mp3",
+"t": "To'xtadingiz. Endi orqaga ketmasdan joyidan qo'zg'aling."
+},
+"To'xtadingiz. Finishga boring": {
+"f": "v32.mp3",
+"t": "To'xtadingiz. Finishga boring."
+},
+"To'xtadingiz. Poyezd yo'qligiga ishonch hosil qilib, o'ting": {
+"f": "v33.mp3",
+"t": "To'xtadingiz. Poyezd yo'qligiga ishonch hosil qilib, o'ting."
+},
+"XAVF! Zudlik bilan to'xtang!": {
+"f": "v34.mp3",
+"t": "Xavf! Zudlik bilan to'xtang!"
+},
+"Chorrahadan to'g'riga o'tib, boksga boring (svetoforga e'tibor bering)": {
+"f": "v35.mp3",
+"t": "Chorrahadan to'g'riga o'tib, boksga boring. Svetoforga e'tibor bering."
+},
+"START": {
+"f": "v36.mp3",
+"t": "Birinchi mashq: harakatni boshlash. Kamarni taqing, tormozni bosib uzatmani D ga qo'ying, chap burilish chirog'ini yoqing. Tezlik soatiga yigirma kilometrgacha."
+},
+"M2": {
+"f": "v37.mp3",
+"t": "Ikkinchi mashq: piyodalar o'tish joyi."
+},
+"M3": {
+"f": "v38.mp3",
+"t": "Uchinchi mashq: estakada."
+},
+"M4": {
+"f": "v39.mp3",
+"t": "To'rtinchi mashq: to'qson gradusli burilishlar."
+},
+"M5": {
+"f": "v40.mp3",
+"t": "Beshinchi mashq: tor joyda qayrilib olish, boksga orqa bilan kirish."
+},
+"M6": {
+"f": "v41.mp3",
+"t": "Oltinchi mashq: svetoforli chorraha, o'ngga burilish."
+},
+"M7": {
+"f": "v42.mp3",
+"t": "Yettinchi mashq: ilon izi."
+},
+"M8": {
+"f": "v43.mp3",
+"t": "Sakkizinchi mashq: orqaga harakatlanib parallel to'xtash."
+},
+"M9": {
+"f": "v44.mp3",
+"t": "To'qqizinchi mashq: temir yo'l kesishmasi."
+},
+"M10": {
+"f": "v45.mp3",
+"t": "O'ninchi mashq: tezlashish bo'lagi."
+},
+"M11": {
+"f": "v46.mp3",
+"t": "O'n birinchi mashq: avariya holatda to'xtash."
+},
+"M12": {
+"f": "v47.mp3",
+"t": "O'n ikkinchi mashq: harakatni yakunlash, finish."
+},
+"T:zebra": {
+"f": "v48.mp3",
+"t": "Piyodalar o'tish joyiga yaqinlashganda sekinlang. Piyoda o'tayotgan bo'lsa, to'xtab, yo'l bering."
+},
+"T:ramp": {
+"f": "v49.mp3",
+"t": "Estakadada to'xtash chizig'i oldida to'liq to'xtang. Keyin orqaga ketmasdan, gazni ohista bosib qo'zg'aling."
+},
+"T:turn90": {
+"f": "v50.mp3",
+"t": "Burilishga sekin kiring. Rulni burilish boshlanganda aylantiring, chegara chizig'iga tegmang."
+},
+"T:box": {
+"f": "v51.mp3",
+"t": "Boks yonidan o'tib to'xtang. Uzatmani R ga qo'yib, rulni burib, boksga orqa bilan kiring. Keyin oldinga chiqing."
+},
+"T:cross2": {
+"f": "v52.mp3",
+"t": "Svetoforga qarang: qizilda to'xtash chizig'i oldida to'xtang. O'ngga burilishdan oldin o'ng burilish chirog'ini yoqing."
+},
+"T:snake": {
+"f": "v53.mp3",
+"t": "Ilon izida tezlikni kamaytiring va rulni silliq aylantiring."
+},
+"T:park": {
+"f": "v54.mp3",
+"t": "O'ng burilish chirog'ini yoqing. Joydan biroz o'tib to'xtang, R ga qo'yib, orqa bilan kiring. Chiqishda chap chiroqni yoqing."
+},
+"T:rail": {
+"f": "v55.mp3",
+"t": "STOP belgisida to'xtash chizig'i oldida to'liq to'xtang, keyin o'ting."
+},
+"T:accel": {
+"f": "v56.mp3",
+"t": "Tezlashish bo'lagida tezlikni soatiga yigirma kilometrdan oshiring, lekin qirqdan oshirmang. Belgigacha yana yigirmagacha sekinlashing."
+},
+"T:emerg": {
+"f": "v57.mp3",
+"t": "Qizil chiroq yonishi bilan darhol tormoz bering, bir soniya ichida."
+},
+"T:finish": {
+"f": "v58.mp3",
+"t": "Finish maydonida, o'n metr ichida to'xtang."
+},
+"PASS": {
+"f": "v59.mp3",
+"t": "Tabriklaymiz! Avtodromdan o'tdingiz."
+},
+"FAIL": {
+"f": "v60.mp3",
+"t": "Afsuski, avtodromdan o'ta olmadingiz. Xatolaringizni ko'rib chiqing va qayta urinib ko'ring."
+},
+"MOK": {
+"f": "v61.mp3",
+"t": "Mashq bajarildi. Barakalla!"
+},
+"MFAIL": {
+"f": "v62.mp3",
+"t": "Mashq bajarilmadi. Qayta urinib ko'ring."
+}
+}
