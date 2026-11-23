@@ -11,7 +11,7 @@ const LESSONS = new Map(COURSE.flatMap(u => u.lessons.map((l, i) => [l.key, { ..
 // Biletlar: barcha savollar aralashtirilib (doim bir xil tartibda) 20 tadan bo'linadi — har bilet turli mavzulardan
 const TICKETS = (() => {
   let seed = 20260101; const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
-  const ids = QUESTIONS.map(q => String(q.id)); for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]]; }
+  const ids = QUESTIONS.filter(q => !String(q.id).startsWith("R-")).map(q => String(q.id));   // rasmli savollar biletlar tartibini buzmasin for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]]; }
   const n = Math.floor(ids.length / 20), out = [];
   for (let k = 0; k < n; k++) out.push(ids.slice(Math.round(k * ids.length / n), Math.round((k + 1) * ids.length / n)).slice(0, 20));
   return out;

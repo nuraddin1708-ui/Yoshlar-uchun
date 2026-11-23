@@ -255,6 +255,8 @@
   .opt .fk { display: inline-grid; place-items: center; min-width: 34px; height: 26px; border-radius: 8px; background: rgba(31,94,255,.12); color: var(--primary); font-size: 12px; font-weight: 800; margin-right: 10px; flex: none; }
   .opt { display: flex; align-items: center; } .opt.ok .fk { background: var(--ok); color: #fff; } .opt.bad .fk { background: var(--bad); color: #fff; }
   .zoomable { position: relative; cursor: zoom-in; }
+  .qpic { margin: 8px 0 4px; border-radius: 14px; overflow: hidden; box-shadow: var(--shadow); } .qpic .pic { display: block; width: 100%; height: auto; }
+  .zoomov .pic { width: min(96vw, 900px) !important; max-height: 80vh; }
   .qimg .zbtn svg, .sign .zbtn svg { width: 18px !important; height: 18px !important; filter: none !important; } .zbtn { position: absolute; right: 4px; bottom: 4px; width: 34px; height: 34px; border-radius: 50%; background: rgba(0,0,0,.55); color: #fff; display: grid; place-items: center; }
   .zoomov { position: fixed; inset: 0; z-index: 20; background: rgba(0,0,0,.88); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 16px; }
   .zoomov svg { width: min(90vw, 560px) !important; height: auto !important; max-height: 70vh; } .zoomov p { color: #ccc; }
@@ -328,6 +330,7 @@
 
 <script src="ikonkalar.js"></script>
 <script src="belgilar.js"></script>
+<script src="rasmli.js"></script>
 <script src="animatsiya.js"></script>
 <script>
 const tg = window.Telegram && Telegram.WebApp;
@@ -1025,6 +1028,7 @@ const Test = {
       <div class="tnav" id="tnav">${s.list.map((_, j) => { const a = s.ans[j]; return `<button class="${a === undefined ? "" : a === s.list[j].a ? "ok" : "no"} ${j === s.i ? "cur" : ""}" onclick="Test.go(${j})">${j + 1}</button>`; }).join("")}</div>
       <p style="margin:6px 0 0;font-weight:700;font-size:14px">${title}${s.mode === "exam" ? ` · ${ic("circle-x", "badc")} ${s.err}/2` : ""}</p>
       ${q.s ? `<div class="sign zoomable" onclick="Test.zoom(this)">${SIGN[q.s] || ""}</div>` : ""}
+      ${q.pic && window.PIC ? `<div class="qpic noalif zoomable" onclick="Test.zoom(this)">${PIC(q.pic)}<span class="zbtn">${ic("search")}</span></div>` : ""}
       ${q.im && window.ROADSIGN ? `<div class="qimg noalif zoomable" onclick="Test.zoom(this)">${q.im.map(k => (k[0] === "S" ? ROADSIGN : ROADMARK)(k.slice(2)) || "").join("")}<span class="zbtn">${ic("search")}</span></div>` : ""}
       ${s.topic ? `<p style="margin:0">${esc(s.topic)}</p>` : ""}
       <h2>${esc(q.q)} <button class="listen" onclick="Test.read()" title="Tinglash">${ic("volume-2")}</button></h2>
