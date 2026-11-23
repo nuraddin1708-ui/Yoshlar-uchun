@@ -18,7 +18,7 @@ const UNITS = [
   { id: "u5", icon: "🌙", color: "#0891b2", title: "Maxsus sharoitlar", desc: "Magistral, dahalar, tunda yurish, shatak, odam va yuk tashish",
     topics: ["Avtomagistrallarda harakatlanish", "Magistral", "Turar joy dahalarida harakatlanish", "Tik balandlik va nishabliklar", "Yo'l sharoiti",
       "Yo'nalishli transport vositalarining imtiyozlari", "Tashqi yoritish asboblari", "Chiroqlar", "Shatakka olish", "Boshqarishni o'rgatish", "Odam tashish", "Yuk tashish",
-      "Velosiped, moped, aravalar va hayvonlar", "Mansabdor shaxslar majburiyatlari", "Raqam va taniqlik belgilari"] },
+      "Velosiped, moped, aravalar va hayvonlar", "Rasmli: yo'l holatlari", "Mansabdor shaxslar majburiyatlari", "Raqam va taniqlik belgilari"] },
   { id: "u6", icon: "⚠️", color: "#ca8a04", title: "Yo'l belgilari", desc: "Ogohlantiruvchi, taqiqlovchi, buyuruvchi va boshqa belgilar",
     topics: ["Belgilar", "Ogohlantiruvchi belgilar", "Imtiyoz belgilari", "Taqiqlovchi belgilar", "Buyuruvchi belgilar", "Axborot-ko'rsatgich belgilari", "Servis belgilari",
       "Qo'shimcha axborot belgilari", "Rasmli: belgilar"] },
