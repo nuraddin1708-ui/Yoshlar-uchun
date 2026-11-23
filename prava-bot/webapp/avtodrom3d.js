@@ -728,8 +728,10 @@ const Drive = {
     Object.assign(this.ctl, { wheel: 0, touch: false, gas: 0, brake: 0, gear: "P", sigL: false, sigR: false, horn: false, cancel: false, belt: false });
     Object.assign(this, { t: 0, pen: 0, mi: 0, log: [], edge: false, edgeT: 0, speeding: false, alarmOn: false, prevFv: null, result: null, keys: {}, blink: 0, frame: 0, beltErr: false, chime: 0, score: 100 });
     this.mi = mi; this.track = []; this.trackT = 0; this.syncScore();
-    if (this.target !== null && mi > 0) { this.ctl.belt = true; this.say(`Mashq: ${C.mods[this.target].name}. ${o.instr ? TIPS[C.mods[mi].id] || "" : "Uzatmani D ga qo'yib, boshlang."}`, 8); }
-    else this.say(`1-mashq: ${this.course.mods[0].name}. Kamarni taqing, tormozni bosib uzatmani D ga qo'ying, chap burilish chirog'ini yoqing. Tezlik — 20 km/soatgacha`, 8);
+    if (this.target !== null && mi > 0) { this.ctl.belt = true; const mk = MOD_LIST.findIndex(([id]) => id === C.mods[this.target].id), cm = C.mods[mi];
+      this.say(`Mashq: ${C.mods[this.target].name}. ${o.instr ? TIPS[cm.id] || "" : "Uzatmani D ga qo'yib, boshlang."}`, 8,
+        [mk === 0 ? "START" : `M${mk + 1}`, o.instr ? (cm.msg || (TIPS[cm.id] ? `T:${cm.id}` : null)) : null]); }
+    else this.say(`1-mashq: ${this.course.mods[0].name}. Kamarni taqing, tormozni bosib uzatmani D ga qo'ying, chap burilish chirog'ini yoqing. Tezlik — 20 km/soatgacha`, 8, ["START"]);
     this.syncUI();
     this.run = true; this.last = performance.now(); const gen = this.gen = (this.gen || 0) + 1;
     requestAnimationFrame(t => this.loop(t, gen));
@@ -780,7 +782,7 @@ const Drive = {
   say(t, sec = 4, voice) { const m = ui("hMsg"); m.textContent = t; m.style.display = "block"; this.msgT = sec; window.Voice?.say(voice || t); },
   err(why) {
     const p = penalty(why); this.pen += 1; this.score -= p; this.log.push({ why, p, x: this.car.x, z: this.car.z });
-    this.say(`⚠️ ${why} (−${p} ball)`, 5, `Xato. ${why}. Minus ${p} ball.`);
+    this.say(`⚠️ ${why} (−${p} ball)`, 5, ["Xato.", why, `Minus ${p} ball.`]);
     haptic("note", "warning"); this.syncScore();
     if (this.score < PASS_SCORE) this.end(false, `Ball ${PASS_SCORE} dan kam bo'lib qoldi`);
   },
@@ -867,8 +869,9 @@ const Drive = {
     if (m.done && this.target !== null && this.mi >= this.target) return this.end(true, "");
     if (m.done && this.mi < C.mods.length - 1) {
       this.mi++; const n = C.mods[this.mi], tip = this.opts?.instr && TIPS[n.id] ? " " + TIPS[n.id] : "";
-      if (n.msg) this.say(n.msg + tip, tip ? 7 : 4);
-      else if (!n.hide) this.say(`${C.mods.filter((x, i) => i <= this.mi && !x.hide).length}-mashq: ${n.name}.${tip}`, tip ? 7 : 4);
+      const k = C.mods.filter((x, i) => i <= this.mi && !x.hide).length;
+      if (n.msg) this.say(n.msg + tip, tip ? 7 : 4, [n.msg]);
+      else if (!n.hide) this.say(`${k}-mashq: ${n.name}.${tip}`, tip ? 7 : 4, [k === 1 ? "START" : `M${k}`, tip ? `T:${n.id}` : null]);
     }
     if (this.t > TIME_LIMIT) return this.end(false, `Vaqt tugadi (${TIME_LIMIT / 60} daqiqa)`);
     const shown = C.mods.filter(x => !x.hide), idx = C.mods.slice(0, this.mi + 1).filter(x => !x.hide).length;
@@ -927,8 +930,7 @@ const Drive = {
     const time = Math.round(this.t); this.result = { passed, reason, time, pen: this.pen, score: this.score, log: [...this.log], track: this.track, practice,
       modName: practice ? this.course.mods[this.target].name : "" };
     window.Mist?.addDrive(this.log.map(x => x.why));
-    window.Voice?.say(practice ? (passed ? `Mashq bajarildi. ${this.score} ball.` : `Mashq bajarilmadi. ${reason || ""}`)
-      : passed ? `Tabriklaymiz! Avtodromdan o'tdingiz. ${this.score} ball.` : `Afsuski, o'ta olmadingiz. ${reason || ""}`);
+    window.Voice?.say([practice ? (passed ? "MOK" : "MFAIL") : passed ? "PASS" : "FAIL"]);
     if (passed && !practice && window.api) { try { window.setMe(await window.api("/api/result", { kind: "drive", passed: true, time })); } catch (e) {} }
     ui("game").style.display = "none";
     window.showDriveResult?.(passed, reason, time, this.score, this.log, PASS_SCORE);

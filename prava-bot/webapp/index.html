@@ -735,17 +735,34 @@ const Voice = {
     return t.replace(/[ʻ‘’'`]/g, "").replace(/x/g, "h").replace(/X/g, "H").replace(/q/g, "k").replace(/Q/g, "K").replace(/ğ/g, "g").replace(/Ğ/g, "G")
       .replace(/j/g, "c").replace(/J/g, "C");
   },
+  // Tayyor o'zbekcha ovozlar (ElevenLabs): voice/clips.json — { kalit: { f: fayl, t: matn } }
+  clips: null, audio: null, q: [],
+  async loadClips() { try { const r = await fetch("voice/clips.json"); if (r.ok) this.clips = await r.json(); } catch (e) {} },
+  norm(t) { return String(t).replace(/[\u{1F000}-\u{1FFFF}\u2600-\u27BF\uFE0F]/gu, "").replace(/\s+/g, " ").trim(); },
+  unlock() { if (this.audio) return; this.audio = new Audio(); this.audio.preload = "auto"; this.audio.onended = () => this.next();
+    try { this.audio.src = "voice/silence.mp3"; this.audio.play().then(() => this.audio.pause()).catch(() => {}); } catch (e) {} },
+  next() { const f = this.q.shift(); if (!f || !this.audio) return; this.audio.src = "voice/" + f; this.audio.play().catch(() => {}); },
   say(t, queue) {
-    if (!this.on || !this.ok() || !t) return;
+    if (!this.on || !t) return;
+    const parts = (Array.isArray(t) ? t : [t]).filter(Boolean);
+    const files = this.clips ? parts.map(k => this.clips[this.norm(k)]?.f) : [];
+    if (this.clips && this.audio && files.length && files.every(Boolean)) {     // hammasi yozib olingan — tabiiy ovoz
+      if (this.ok()) speechSynthesis.cancel(); this.q = files.slice(); this.audio.pause(); this.next(); return;
+    }
+    t = parts.map(k => (this.clips && this.clips[this.norm(k)]?.t) || k).join(" ");
+    if (this.audio) { this.q = []; this.audio.pause(); }
+    if (!this.ok()) return;
     if (!this.v) this.pick();
     if (!queue) speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(this.prep(t));
     if (this.v) { u.voice = this.v; u.lang = this.v.lang; } else u.lang = "tr-TR";
     u.rate = 1.02; speechSynthesis.speak(u);
   },
-  stop() { if (this.ok()) speechSynthesis.cancel(); },
+  stop() { if (this.ok()) speechSynthesis.cancel(); this.q = []; if (this.audio) this.audio.pause(); },
 };
 if (Voice.ok()) { Voice.pick(); speechSynthesis.onvoiceschanged = () => Voice.pick(); }
+Voice.loadClips();
+addEventListener("pointerdown", () => Voice.unlock(), { once: true, capture: true });   // iOS: ovozni birinchi bosishda "ochish"
 window.Voice = Voice;
 const vbtn = () => `<button class="vbtn" onclick="Voice.set(!Voice.on)" title="Ovozli yordamchi">${ic(Voice.on ? "volume-2" : "volume-x")}</button>`;
 
