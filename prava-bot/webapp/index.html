@@ -222,6 +222,16 @@
   .card h3 .i, .explain b .i { color: var(--primary); }
   .goal { align-items: center; }
   .listen .i, .vbtn .i { width: 18px; height: 18px; vertical-align: -0.25em; }
+  .tgrid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin: 12px 0; }
+  .tk { background: var(--card); color: var(--text); box-shadow: var(--shadow); border-radius: 12px; padding: 10px 0 8px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+  .tk b { font-size: 18px; } .tk small { font-size: 11px; color: var(--muted); } .tk small .i { width: 14px; height: 14px; color: #f5b800; }
+  .tk.ok { background: rgba(26,156,85,.16); } .tk.ok b { color: var(--ok); } .tk.no { background: rgba(217,58,58,.12); } .tk.no b { color: var(--bad); } .tk.lk { opacity: .7; }
+  .pb2 { height: 8px; border-radius: 4px; background: var(--border); overflow: hidden; margin-top: 8px; } .pb2 i { display: block; height: 100%; background: var(--ok); }
+  .lrow { display: flex; align-items: center; gap: 10px; width: 100%; background: none; color: var(--text); padding: 13px 12px; font-weight: 600; text-align: left; }
+  .lrow + .lrow { border-top: 1px solid var(--border); border-radius: 0; } .lrow .i:last-child { margin-left: auto; color: var(--muted); } .lrow.danger { color: var(--bad); }
+  .legal h3 { margin: 14px 0 4px; font-size: 16px; } .legal p { font-size: 14px; color: var(--text); opacity: .85; }
+  .wq { padding: 8px 0; border-top: 1px solid var(--border); font-size: 14px; line-height: 1.45; } .wq small { color: var(--muted); }
+  input[type=date] { flex: 1; min-width: 0; padding: 10px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font: inherit; }
   .vbtn, .listen { background: var(--card); color: var(--text); border: 1px solid var(--border); border-radius: 10px; padding: 2px 8px; font-size: 16px; vertical-align: middle; }
   .listen { font-size: 15px; padding: 1px 7px; margin-left: 4px; }
 </style>
@@ -299,7 +309,8 @@ async function load() {
   if (!INIT) { app.innerHTML = `<h1><img src="logo.svg" class="logo"> Yo'l qoidasi</h1><p>Bu ilovani Telegram bot orqali oching.</p>`; return; }
   try { ME = await api("/api/me"); const d = await api("/api/questions"); QS = d.questions; TOTAL = d.total;
     COURSE = d.course || []; QMAP = new Map(QS.map(q => [String(q.id), q])); await Mist.load();
-    if (location.hash === "#admin" && ME.admin) Admin.open(); else home(); }
+    TICKETS = d.tickets || []; await Tickets.load();
+    if (location.hash === "#admin" && ME.admin) Admin.open(); else if (!ME.consent) Legal.consent(); else home(); }
   catch (e) { app.innerHTML = `<h1>Xatolik</h1><p>Ma'lumot yuklanmadi. Botni qayta oching.</p>`; }
 }
 
@@ -376,6 +387,7 @@ const Learn = {
       <div class="card goal ${g.today ? "done" : ""}">${g.today ? ib("circle-check", "#16a34a", "lg") : ib("goal", "#f59e0b", "lg")}<div>
         <h3>${g.today ? "Bugungi maqsad bajarildi!" : "Bugungi maqsad: 1 ta dars"}</h3>
         <p>${g.today ? `${g.streak} kun ketma-ket. Ertaga ham davom eting!` : g.streak ? `${g.streak} kunlik zanjiringiz bor — bugun ham dars o'tib, uni uzmang.` : "Birinchi darsdan boshlang — atigi 10 ta savol."}</p></div></div>
+      ${Plan.card()}
       ${shown ? `<div class="card how"><button class="x" onclick="lsSet('howSeen',1);this.parentElement.remove()">✕</button><h3>${ic("info")} Qanday o'qiladi?</h3><ol>
         <li>Darsni bosing — 10 ta savol, har biriga izoh va qoida matni.</li>
         <li>80% to'g'ri javob bersangiz — keyingi dars ochiladi.</li>
@@ -435,6 +447,7 @@ function practiceView() {
     <button class="tile" onclick="carSelect()">${ib("car", "#2563eb")}<div><b>3D avtodrom</b><span>"B" toifaning 12 ta rasmiy mashqi — rul, pedallar, uzatma</span></div></button>
     <button class="tile" onclick="Vz.open()">${ib("clapperboard", "#dc2626")}<div><b>3D vaziyatli savollar</b><span>Kim birinchi o'tadi? Xato javobda — to'qnashuv</span></div></button>
     <button class="tile" onclick="Test.start('practice')">${ib("book-open", "#7c3aed")}<div><b>Mavzu bo'yicha test</b><span>${QS.length} ta savol${QS.length > 20 ? `, ${new Set(QS.map(q => q.t)).size} ta mavzu` : ""} — izoh va YHQ matni bilan</span></div></button>
+    <button class="tile" onclick="Tickets.show()">${ib("list-checks", "#0891b2")}<div><b>Biletlar</b><span>${TICKETS.length} ta bilet, har birida 20 ta savol — ${Object.values(Tickets.res).filter(r => r[1]).length} tasi o'tilgan</span></div></button>
     <button class="tile" onclick="${ME.paid ? "Test.start('exam')" : "buy()"}">${ib("timer", "#ea580c")}<div><b>Imtihon ${ME.paid ? "" : ic("crown", "gold")}</b><span>Haqiqiy imtihondek: 20 ta savol, 25 daqiqa, 2 tagacha xato</span></div></button>
     <button class="tile" onclick="Mist.show()">${ib("notebook-pen", "#e11d48")}<div><b>Xatolar daftari</b><span>${Mist.ids.length ? `${Mist.ids.length} ta savolda xato qilgansiz — ustida ishlang` : "Xato qilgan savollaringiz shu yerga yig'iladi"}</span></div></button>
     <div class="stats"><div class="stat"><b>${ME.best_test || 0}/20</b>eng yaxshi imtihon</div><div class="stat"><b>${ME.best_drive ? ME.best_drive + " s" : "—"}</b>eng tez avtodrom</div></div>
@@ -462,7 +475,8 @@ const Rating = {
 // ---------- PROFIL ----------
 function profileView() {
   const g = G(), passed = Object.values(g.progress || {}).filter(p => p[2]).length, total = COURSE.reduce((a, u) => a + u.lessons.length, 0);
-  const status = ME.paymode === "optional" ? (ME.donor ? "Qo'llab-quvvatlovchi" : "Barcha bo'limlar bepul") : ME.paid ? "To'liq versiya" : "Bepul versiya";
+  const pu = ME.prem_until > Date.now() / 1000 && !ME.donor ? new Date(ME.prem_until * 1000).toLocaleDateString("uz-UZ", { day: "2-digit", month: "2-digit" }) : "";
+  const status = ME.paymode === "optional" ? (ME.donor ? "Qo'llab-quvvatlovchi" : "Barcha bo'limlar bepul") : pu ? `Premium ${pu} gacha` : ME.paid ? "To'liq versiya" : "Bepul versiya";
   app.innerHTML = `<div class="tabview">${topbar()}
     <div class="card prof"><div class="ava noalif">${esc((ME.name || "?").trim().charAt(0).toUpperCase() || "?")}</div>
       <div><h3 class="noalif">${esc(ME.name || "Foydalanuvchi")}</h3><span class="badge">${status}</span></div></div>
@@ -473,7 +487,13 @@ function profileView() {
         <button class="btn ghost" onclick="buy()">Qo'llab-quvvatlash (${ME.price} Stars)</button></div>`
       : ME.paid ? "" : `<div class="card"><h3>${ic("crown", "gold")} To'liq versiya</h3><p>Barcha ${total} ta dars, ${TOTAL} ta savol, imtihon rejimi va barcha 3D vaziyatlar.</p>
         <button class="btn" onclick="buy()">Ochish — ${ME.price} Stars</button></div>`}
+    <div class="card"><h3>${ic("users")} Do'stni taklif qiling</h3><p>Do'stingiz havolangiz orqali kirsa — ikkalangizga <b>3 kunlik Premium</b>. Taklif qilganlar: <b>${ME.refs || 0}</b></p>
+      <div class="arow"><button class="btn" onclick="Invite.share()">${ic("megaphone")} Ulashish</button><button class="btn ghost" onclick="Invite.copy()">Havolani nusxalash</button></div></div>
     <div class="sec">Sozlamalar</div>
+    <div class="card"><h3>${ic("calendar")} Imtihon sanasi</h3><p>Sanani belgilang — imtihongacha qancha qolgani va kuniga nechta dars o'tish kerakligini ko'rsatamiz.</p>
+      <div class="arow"><input type="date" id="exDate" value="${ME.exam_date || ""}"><button class="btn" onclick="Plan.save()">Saqlash</button></div></div>
+    <div class="card"><h3>${ic("bell")} Kunlik eslatma</h3><p>Har kuni soat 20:00 da, agar o'sha kuni dars o'tmagan bo'lsangiz, bot eslatadi.</p>
+      <div class="alif" style="margin-top:8px"><button class="${ME.remind !== false ? "on" : ""}" onclick="setRemind(true)">Yoqilgan</button><button class="${ME.remind === false ? "on" : ""}" onclick="setRemind(false)">O'chirilgan</button></div></div>
     <div class="card"><h3>${ic("volume-2")} Ovozli yordamchi</h3><p>Savollar, izohlar va avtodromdagi ko'rsatmalar ovoz chiqarib o'qib beriladi.${Voice.ok() ? "" : " (Bu qurilmada nutq sintezi yo'q.)"}</p>
       <div class="alif" style="margin-top:8px"><button class="${Voice.on ? "on" : ""}" onclick="Voice.set(true);home()">Yoqilgan</button><button class="${Voice.on ? "" : "on"}" onclick="Voice.set(false);home()">O'chirilgan</button>
       <button onclick="Voice.say('Salom! Men sizga yol qoidalarini organishda yordam beraman.')">▶ Sinab ko'rish</button></div></div>
@@ -482,6 +502,11 @@ function profileView() {
       <div class="alif" style="margin-top:8px"><button onclick="Alif.set('yangi')" data-a="yangi">Ö ö Ş ş Ç ç Ğ ğ</button><button onclick="Alif.set('eski')" data-a="eski">O' o' Sh sh Ch ch G' g'</button></div></div>
     ${ME.admin ? `<button class="tile" onclick="Admin.open()">${ib("settings", "#475569")}<div><b>Admin panel</b><span>Statistika, foydalanuvchilar, narx, xabar yuborish</span></div></button>` : ""}
     <div class="card"><h3>${ic("message-circle")} Yordam</h3><p>Savol yoki taklif bo'lsa — botga yozing. To'lov masalasida: /paysupport</p></div>
+    <div class="sec">Hujjatlar</div>
+    <div class="card" style="padding:4px">
+      <button class="lrow" onclick="Legal.show('privacy')">${ic("shield-check")} Maxfiylik siyosati ${ic("chevron-right")}</button>
+      <button class="lrow" onclick="Legal.show('terms')">${ic("scroll-text")} Foydalanish shartlari ${ic("chevron-right")}</button>
+      <button class="lrow danger" onclick="Legal.del()">${ic("circle-x")} Profilni o'chirish ${ic("chevron-right")}</button></div>
   </div>`;
   Alif.mark();
 }
@@ -518,6 +543,102 @@ const SIGN = {
   solid: `<svg viewBox="0 0 100 100"><rect width="100" height="100" fill="#555b63"/><rect x="47" y="0" width="6" height="100" fill="#fff"/></svg>`,
   dashed: `<svg viewBox="0 0 100 100"><rect width="100" height="100" fill="#555b63"/><rect x="47" y="4" width="6" height="22" fill="#fff"/><rect x="47" y="40" width="6" height="22" fill="#fff"/><rect x="47" y="76" width="6" height="22" fill="#fff"/></svg>`,
 };
+// ================= BILETLAR =================
+let TICKETS = [];
+const Tickets = {
+  res: {},
+  async load() { try { this.res = JSON.parse((await Cloud.get("tickets")) || "{}") || {}; } catch (e) { this.res = {}; } },
+  save(n, ok, pass) { const o = this.res[n]; this.res[n] = [Math.max(ok, o ? o[0] : 0), (o && o[1]) || (pass ? 1 : 0)]; Cloud.set("tickets", JSON.stringify(this.res)); },
+  open(n) { return ME.paid || n === 0; },
+  show() {
+    const done = Object.values(this.res).filter(r => r[1]).length;
+    app.innerHTML = `<h1>Biletlar</h1><p>Har bir bilet — haqiqiy imtihondek: 20 ta savol, 25 daqiqa, 2 tagacha xato mumkin. Savollar turli mavzulardan.</p>
+      <div class="card"><h3>${ic("badge-check")} O'tilgan biletlar: ${done} / ${TICKETS.length}</h3><div class="pb2"><i style="width:${done / Math.max(1, TICKETS.length) * 100}%"></i></div></div>
+      <div class="tgrid">${TICKETS.map((t, n) => { const r = this.res[n], open = this.open(n);
+        return `<button class="tk ${!open ? "lk" : r ? (r[1] ? "ok" : "no") : ""}" onclick="Tickets.tap(${n})"><b>${n + 1}</b><small>${!open ? ic("crown") : r ? `${r[0]}/20` : "bilet"}</small></button>`; }).join("")}</div>
+      <button class="btn ghost" onclick="home()">Orqaga</button>`;
+  },
+  tap(n) { if (!this.open(n)) return askYes("Bu bilet to'liq versiyada. Ochishni xohlaysizmi?").then(y => y && buy()); this.start(n); },
+  start(n) {
+    const list = (TICKETS[n] || []).map(id => QMAP.get(id)).filter(Boolean); if (!list.length) return toast("Bilet yuklanmadi.");
+    Test.st = { mode: "exam", ticket: n, list, i: 0, ok: 0, err: 0, done: false, wrong: [], end: Date.now() + 25 * 60000 };
+    clearInterval(Test.timer); Test.timer = setInterval(() => Test.tick(), 1000); scrollTo(0, 0); Test.render();
+  },
+};
+
+// ================= IMTIHON SANASI VA REJA =================
+const Plan = {
+  left() { if (!ME.exam_date) return null; return Math.ceil((Date.parse(ME.exam_date + "T00:00:00+05:00") - Date.now()) / 86400000); },
+  card() {
+    const d = this.left(); if (d === null || d < 0) return "";
+    const total = COURSE.reduce((a, u) => a + u.lessons.length, 0), passed = Object.values(G().progress || {}).filter(p => p[2]).length, rest = total - passed;
+    const per = d > 0 ? Math.ceil(rest / d) : rest;
+    return `<div class="card goal">${ib("calendar", "#7c3aed", "lg")}<div><h3>${d === 0 ? "Imtihon bugun! Omad!" : `Imtihongacha ${d} kun qoldi`}</h3>
+      <p>${rest ? `Qolgan ${rest} ta darsni ulgurish uchun kuniga <b>${per} ta</b> dars o'ting.` : "Barcha darslar o'tilgan — biletlarni yeching!"}</p></div></div>`;
+  },
+  async save() {
+    const v = document.getElementById("exDate").value;
+    try { ME = { ...ME, ...(await api("/api/prefs", { exam_date: v })) }; toast(v ? "Imtihon sanasi saqlandi" : "Sana o'chirildi"); home(); } catch (e) { toast("Xato: " + e.message); }
+  },
+};
+async function setRemind(on) { try { ME = { ...ME, ...(await api("/api/prefs", { remind: on })) }; home(); } catch (e) { toast("Xato"); } }
+
+// ================= DO'STNI TAKLIF QILISH =================
+const Invite = {
+  share() {
+    if (!ME.ref_link) return toast("Havola hali tayyor emas. Birozdan keyin urinib ko'ring.");
+    const t = "Prava imtihoniga birga tayyorlanamiz! 🚗 1110 ta savol, 3D avtodrom va vaziyatlar. Havola orqali kirsang — 3 kun Premium sovg'a:";
+    const u = `https://t.me/share/url?url=${encodeURIComponent(ME.ref_link)}&text=${encodeURIComponent(t)}`;
+    tg && tg.openTelegramLink ? tg.openTelegramLink(u) : window.open(u, "_blank");
+  },
+  copy() { const l = ME.ref_link; if (!l) return; (navigator.clipboard ? navigator.clipboard.writeText(l) : Promise.reject()).then(() => toast("Havola nusxalandi"), () => toast(l)); },
+};
+
+// ================= HUJJATLAR VA ROZILIK =================
+const Legal = {
+  info: null,
+  async get() { if (!this.info) try { this.info = await api("/api/legal"); } catch (e) { this.info = { owner: "", contact: "" }; } return this.info; },
+  async show(kind, back) {
+    const L = await this.get(), owner = L.owner ? esc(L.owner) : "loyiha egasi", contact = L.contact ? esc(L.contact) : "bot orqali yozish";
+    const title = kind === "privacy" ? "Maxfiylik siyosati" : "Foydalanish shartlari";
+    const body = kind === "privacy" ? `
+      <p>Ushbu hujjat "Yo'l qoidasi | Biz bilan osonroq" Telegram boti va mini ilovasi (keyingi o'rinlarda — Ilova) qanday ma'lumotlarni yig'ishi va ulardan qanday foydalanishini tushuntiradi. Ma'lumotlarga mas'ul: <b class="noalif">${owner}</b>. Aloqa: <span class="noalif">${contact}</span>.</p>
+      <h3>1. Qanday ma'lumotlar olinadi</h3><p>• Telegram tomonidan beriladigan: Telegram ID, ism, foydalanuvchi nomi (@username).<br>• Ilovadagi faoliyat: darslar va testlar natijalari, XP, ketma-ket kunlar, avtodrom natijalari, imtihon sanasi (agar kiritsangiz), sozlamalar.<br>• To'lovlar: Telegram Stars orqali to'lov identifikatori, summasi va sanasi. Bank karta ma'lumotlari Ilovaga berilmaydi — to'lovni Telegram amalga oshiradi.<br>• Xatolar daftari va biletlar natijalari Telegram'ning bulutli xotirasida (CloudStorage) saqlanadi.</p>
+      <h3>2. Nima uchun foydalaniladi</h3><p>Ilova xizmatlarini ko'rsatish (darslar, natijalar, reyting), to'lovlarni hisobga olish, kunlik eslatma yuborish (o'chirib qo'yish mumkin) va suiiste'molning oldini olish uchun.</p>
+      <h3>3. Kimga beriladi</h3><p>Ma'lumotlar sotilmaydi va reklama maqsadida uchinchi shaxslarga berilmaydi. Ilova Telegram platformasida ishlaydi va Cloudflare xizmatida joylashgan. Haftalik reytingda faqat ismingiz (birinchi so'z) va XP ko'rsatiladi.</p>
+      <h3>4. Saqlash va o'chirish</h3><p>Ma'lumotlar Ilovadan foydalanayotgan davringizda saqlanadi. Profil → "Profilni o'chirish" orqali ma'lumotlaringizni istalgan vaqt o'chirishingiz mumkin; bunda to'lov yozuvlari moliyaviy hisob uchun saqlanib qoladi.</p>
+      <h3>5. Huquqlaringiz</h3><p>Ma'lumotlaringiz haqida so'rash, ularni tuzatish yoki o'chirishni talab qilish huquqiga egasiz. Murojaat: <span class="noalif">${contact}</span>.</p>`
+    : `
+      <p>Ilovadan foydalanish orqali siz quyidagi shartlarga rozilik bildirasiz. Xizmat ko'rsatuvchi: <b class="noalif">${owner}</b>. Aloqa: <span class="noalif">${contact}</span>.</p>
+      <h3>1. Xizmat</h3><p>Ilova yo'l harakati qoidalarini o'rganish va haydovchilik imtihoniga tayyorlanish uchun o'quv vositasi. Ilova rasmiy imtihon emas va imtihondan o'tishni kafolatlamaydi. Savollar va izohlar o'quv maqsadida berilgan; rasmiy manba — amaldagi Yo'l harakati qoidalari.</p>
+      <h3>2. Bepul va pullik qism</h3><p>Ilovaning bir qismi bepul. To'liq versiya Telegram Stars orqali to'lanadi; narx to'lov oynasida ko'rsatiladi. To'lov bo'yicha savollar uchun botga /paysupport yozing.</p>
+      <h3>3. Aksiyalar va taklif</h3><p>Aksiya va do'stni taklif qilish sovg'alari (vaqtinchalik Premium) e'lon qilingan shartlar asosida beriladi. Soxta akkauntlar yoki suiiste'mol aniqlansa, sovg'a bekor qilinishi mumkin.</p>
+      <h3>4. Foydalanuvchi majburiyatlari</h3><p>Ilovadan qonunga zid maqsadda foydalanmaslik, uning ishiga xalal bermaslik va reytingni sun'iy oshirishga urinmaslik.</p>
+      <h3>5. O'zgarishlar</h3><p>Shartlar o'zgarishi mumkin; yangi tahriri Ilovada e'lon qilinadi.</p>`;
+    app.innerHTML = `<h1>${title}</h1><div class="card legal">${body}</div><button class="btn ghost" onclick="${back || "home()"}">Orqaga</button>`;
+    scrollTo(0, 0);
+  },
+  consent() {
+    app.innerHTML = `<div class="res"><img src="logo.svg" style="width:110px;height:110px;border-radius:30px;box-shadow:var(--shadow)">
+      <h1>Xush kelibsiz!</h1><p>Prava imtihoniga tayyorlanishni boshlashdan oldin hujjatlar bilan tanishib chiqing.</p></div>
+      <button class="tile" onclick="Legal.show('privacy','Legal.consent()')">${ib("shield-check", "#16a34a")}<div><b>Maxfiylik siyosati</b><span>Qanday ma'lumotlar olinadi va nima uchun</span></div></button>
+      <button class="tile" onclick="Legal.show('terms','Legal.consent()')">${ib("scroll-text", "#2563eb")}<div><b>Foydalanish shartlari</b><span>Xizmat, to'lov va aksiyalar</span></div></button>
+      <label class="card" style="display:flex;gap:12px;align-items:flex-start"><input type="checkbox" id="cOk" style="width:22px;height:22px;flex:none;margin-top:2px" onchange="document.getElementById('cBtn').disabled=!this.checked">
+        <span>Maxfiylik siyosati va Foydalanish shartlari bilan tanishdim va ularga roziman.</span></label>
+      <button class="btn" id="cBtn" disabled onclick="Legal.accept(this)">Roziman — boshlash</button>`;
+  },
+  async accept(btn) {
+    btn.disabled = true;
+    try { ME = { ...ME, ...(await api("/api/prefs", { consent: true })) }; home(); } catch (e) { btn.disabled = false; toast("Xato. Qayta urinib ko'ring."); }
+  },
+  async del() {
+    if (!(await askYes("Profilingiz va barcha natijalaringiz butunlay o'chiriladi. Davom etamizmi?"))) return;
+    try { await api("/api/delete", {}); Cloud.set("wrong", ""); Cloud.set("derr", "{}"); Cloud.set("tickets", "{}");
+      app.innerHTML = `<div class="res"><h1>Profil o'chirildi</h1><p>Ma'lumotlaringiz o'chirildi. Ilovani qayta ochsangiz, yangi profil yaratiladi.</p></div>`;
+    } catch (e) { toast("Xato: " + e.message); }
+  },
+};
+
 // ================= OVOZLI YORDAMCHI (telefonning o'z nutq sintezi, bepul) =================
 // O'zbek ovozi bo'lmasa — turkcha ovoz ishlatiladi: yangi alifbo (ş, ç, ö, ğ) turkchaga yaqin o'qiladi.
 const UZN = (() => {
@@ -654,7 +775,7 @@ const Test = {
     const s = this.st, q = s.list[s.i], b = document.querySelectorAll(".opt");
     if (b[0].disabled) return;
     b.forEach(x => x.disabled = true); b[q.a].classList.add("ok");
-    if (k === q.a) { s.ok++; Mist.remove(q.id); } else { s.err++; b[k].classList.add("bad"); Mist.add(q.id); }
+    if (k === q.a) { s.ok++; Mist.remove(q.id); } else { s.err++; b[k].classList.add("bad"); Mist.add(q.id); (s.wrong ||= []).push(q); }
     Voice.say(k === q.a ? (s.mode === "exam" ? "To'g'ri." : `To'g'ri! ${q.e || ""}`) : (s.mode === "exam" ? "Noto'g'ri." : `Noto'g'ri. To'g'ri javob: ${q.o[q.a]}. ${q.e || ""}`));
     tg && tg.HapticFeedback && tg.HapticFeedback.notificationOccurred(k === q.a ? "success" : "error");
     if (s.mode === "exam" && s.err > 2) return setTimeout(() => this.finish("2 tadan ko'p xato"), 800);
@@ -672,15 +793,19 @@ const Test = {
     const s = this.st; if (s.done) return; s.done = true; clearInterval(this.timer);
     Voice.stop(); if (s.mode === "lesson") return Learn.finish(s);
     const exam = s.mode === "exam", pass = exam && !reason && s.err <= 2;
-    if (exam) { try { ME = { ...ME, ...(await api("/api/result", { kind: "test", score: s.ok })) }; } catch (e) {} }
+    if (exam) { try { ME = { ...ME, ...(await api("/api/result", { kind: "test", score: s.ok, passed: pass })) }; } catch (e) {} }
+    if (s.ticket !== undefined) Tickets.save(s.ticket, s.ok, pass);
     app.innerHTML = `
       <div class="res" style="padding-top:8px"><div class="em">${exam ? (pass ? ib("award", "#16a34a", "xl") : ib("rotate-ccw", "#dc2626", "xl")) : ib("circle-check", "#2563eb", "xl")}</div>
-      <h1>${exam ? (pass ? "Imtihondan o'tdingiz!" : "O'ta olmadingiz") : "Mashq tugadi"}</h1></div>
+      <h1>${s.ticket !== undefined ? `${s.ticket + 1}-bilet: ` : ""}${exam ? (pass ? "Imtihondan o'tdingiz!" : "O'ta olmadingiz") : "Mashq tugadi"}</h1></div>
       ${reason ? `<p>Sabab: ${reason}</p>` : ""}
       <div class="big">${s.ok} / ${s.list.length}</div>
       <div class="stats"><div class="stat"><b>${s.ok}</b>to'g'ri</div><div class="stat"><b>${s.err}</b>xato</div></div>
-      <button class="btn" onclick="Test.again()">Qaytadan</button>
-      <button class="btn ghost" onclick="home()">Bosh sahifa</button>`;
+      ${(s.wrong || []).length ? `<div class="card"><h3>${ic("circle-x", "badc")} Xato javoblar</h3>${s.wrong.map(q => `<div class="wq"><b>${esc(q.q)}</b><br><span class="okc">${ic("check")} ${esc(q.o[q.a])}</span>${q.e ? `<br><small>${esc(q.e)}</small>` : ""}</div>`).join("")}</div>` : ""}
+      ${s.ticket !== undefined ? `<button class="btn" onclick="Tickets.start(${s.ticket})">Biletni qaytadan</button>
+        ${TICKETS[s.ticket + 1] ? `<button class="btn ghost" onclick="Tickets.tap(${s.ticket + 1})">Keyingi bilet →</button>` : ""}
+        <button class="btn ghost" onclick="Tickets.show()">Biletlar ro'yxati</button>`
+      : `<button class="btn" onclick="Test.again()">Qaytadan</button><button class="btn ghost" onclick="home()">Bosh sahifa</button>`}`;
   },
 };
 
@@ -810,6 +935,9 @@ const Admin = {
         <label style="display:flex;gap:8px;align-items:center;margin:8px 0"><input type="checkbox" id="pOn" ${s.promo?.on ? "checked" : ""} style="width:auto"> Aksiya yoqilgan</label>
         <button class="btn" onclick="Admin.promo()">Saqlash</button>
         <small>Olganlar: ${s.promo?.used || 0} / ${s.promo?.limit || 1000}. Muhim: botni kanalga <b>admin</b> qilib qo'shing — aks holda a'zolikni tekshira olmaydi.</small></div>
+      <div class="explain"><b>📄 Hujjatlar uchun ma'lumot</b><small>Maxfiylik siyosati va Foydalanish shartlarida ko'rsatiladi.</small>
+        <div class="arow"><input id="lOwner" placeholder="Loyiha egasi (F.I.Sh. yoki tashkilot)" value="${esc(s.owner || "")}"></div>
+        <div class="arow"><input id="lContact" placeholder="Aloqa (masalan @username yoki telefon)" value="${esc(s.contact || "")}"><button class="btn" onclick="Admin.legal()">Saqlash</button></div></div>
       <div class="explain"><b>💲 Narx (Telegram Stars)</b>
         <div class="arow"><input id="aPrice" type="number" min="1" max="10000" value="${s.price}"><button class="btn" onclick="Admin.price()">Saqlash</button></div>
         <small>${s.paymode === "optional" ? "Ixtiyoriy rejimda bu — qo'llab-quvvatlash summasi. " : ""}Bazada ${s.questions} ta savol. Qaytarilgan to'lovlar: ${s.refunds}.</small></div>
@@ -845,6 +973,9 @@ const Admin = {
     const m = document.getElementById("aMode").value;
     if (!(await askYes(m === "optional" ? "To'lov ixtiyoriy bo'ladi: barcha bo'limlar hammaga bepul ochiladi. Rozimisiz?" : "To'lov majburiy bo'ladi: to'lamaganlarga faqat bepul qism qoladi. Rozimisiz?"))) return;
     try { await api("/api/admin/paymode", { mode: m }); say("Saqlandi"); this.open(); } catch (e) { say("Xato: " + e.message); }
+  },
+  async legal() {
+    try { await api("/api/admin/legal", { owner: document.getElementById("lOwner").value, contact: document.getElementById("lContact").value }); Legal.info = null; say("Saqlandi"); } catch (e) { say("Xato: " + e.message); }
   },
   async promo() {
     const channel = document.getElementById("pCh").value.trim(), limit = +document.getElementById("pLim").value, on = document.getElementById("pOn").checked;

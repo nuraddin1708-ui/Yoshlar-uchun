@@ -22,3 +22,7 @@ new_sqlite_classes = ["Store"]
 [vars]
 PRICE_STARS = "25"
 # BOT_TOKEN — maxfiy: Cloudflare → Worker → Settings → Variables and Secrets → Secret
+
+# Kunlik eslatma: har kuni 15:00 UTC (20:00 Toshkent)
+[triggers]
+crons = ["0 15 * * *"]
