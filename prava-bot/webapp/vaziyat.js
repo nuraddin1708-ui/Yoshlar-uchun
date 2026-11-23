@@ -119,7 +119,7 @@ function signMesh(code, x, z, faceRot) {
   const svg = window.ROADSIGN && window.ROADSIGN(code);
   if (svg) { const img = new Image(), cv = document.createElement("canvas"); cv.width = cv.height = 256; const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
     img.onload = () => { cv.getContext("2d").drawImage(img, 0, 0, 256, 256); tex.needsUpdate = true; };
-    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+    img.src = (window.ROADSIGN_IMG && window.ROADSIGN_IMG(code)) || "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
     const p = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1), new THREE.MeshBasicMaterial({ map: tex, transparent: true })); p.position.set(0, 2.55, 0.06); g.add(p);
     const back = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 1.0), M(0xb0b0b0)); back.rotation.y = Math.PI; back.position.set(0, 2.55, 0.03); g.add(back); }
   g.position.set(x, 0, z); g.rotation.y = faceRot; return g;

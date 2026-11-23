@@ -56,7 +56,7 @@
     for (const d of ["S", "W", "N", "E"]) { const a = ANG[d], [x1, y1] = rot(CX, CY + R + 6, a), [x2, y2] = rot(CX + R, CY + R + 6, a); o += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#fff" stroke-width="3"/>`; }
     if (s.tram) for (const off of [-10, 10]) o += `<line x1="0" y1="${CY + off - 3}" x2="${W}" y2="${CY + off - 3}" stroke="#9aa0a6" stroke-width="1.6"/><line x1="0" y1="${CY + off + 3}" x2="${W}" y2="${CY + off + 3}" stroke="#9aa0a6" stroke-width="1.6"/>`;
     // strelkalar, transport, belgilar
-    for (const c of s.cars || []) if (c.kind !== "tram") o += arrow(c.go || "straight", ANG[c.from], COL[c.c] || "#888");
+    for (const c of s.cars || []) if (c.kind !== "tram" && c.go !== "none") o += arrow(c.go || "straight", ANG[c.from], COL[c.c] || "#888");
     for (const c of s.cars || []) {
       const a = ANG[c.from];
       if (c.kind === "tram") { const [x, y] = rot(CX, CY + R + 78, a); o += arrow("straight", a, "#f2c200", CX + 10) + tram(...rot(CX + 10, CY + R + 70, a), a); continue; }
@@ -84,6 +84,7 @@
     for (const c of s.cars || []) {
       const up = c.from === "S", x = c.lane != null ? laneX(c.lane) : c.x != null ? c.x : up ? Rt : L, y = c.y != null ? c.y : (up ? H - 50 : 50), col = COL[c.c] || "#888";
       if (c.go === "around") { const ox = up ? L : Rt; o += `<path d="M${x} ${y + (up ? -26 : 26)} C${x} ${CY + (up ? 40 : -40)} ${ox} ${CY + (up ? 40 : -40)} ${ox} ${CY} S${x} ${CY + (up ? -50 : 50)} ${x} ${CY + (up ? -80 : 80)}" fill="none" stroke="${col}" stroke-width="5" opacity=".55" marker-end="url(#rh-${col.slice(1)})"/>`; }
+      else if (c.go === "back") o += `<line x1="${x}" y1="${y + (up ? 26 : -26)}" x2="${x}" y2="${up ? Math.min(H - 10, y + 100) : Math.max(10, y - 100)}" stroke="${col}" stroke-width="5" opacity=".55" marker-end="url(#rh-${col.slice(1)})"/>`;
       else if (c.go !== "stop") o += `<line x1="${x}" y1="${y + (up ? -26 : 26)}" x2="${x}" y2="${up ? Math.max(20, y - 110) : Math.min(H - 20, y + 110)}" stroke="${col}" stroke-width="5" opacity=".55" marker-end="url(#rh-${col.slice(1)})"/>`;
       o += car(c, x, y, up ? 0 : 180);
     }

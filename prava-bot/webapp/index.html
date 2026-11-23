@@ -1028,7 +1028,7 @@ const Test = {
       <div class="tnav" id="tnav">${s.list.map((_, j) => { const a = s.ans[j]; return `<button class="${a === undefined ? "" : a === s.list[j].a ? "ok" : "no"} ${j === s.i ? "cur" : ""}" onclick="Test.go(${j})">${j + 1}</button>`; }).join("")}</div>
       <p style="margin:6px 0 0;font-weight:700;font-size:14px">${title}${s.mode === "exam" ? ` · ${ic("circle-x", "badc")} ${s.err}/2` : ""}</p>
       ${q.s ? `<div class="sign zoomable" onclick="Test.zoom(this)">${SIGN[q.s] || ""}</div>` : ""}
-      ${q.pic && window.PIC ? `<div class="qpic noalif zoomable" onclick="Test.zoom(this)">${PIC(q.pic)}<span class="zbtn">${ic("search")}</span></div>` : ""}
+      ${q.img ? `<div class="qpic noalif zoomable" onclick="Test.zoom(this)"><img class="pic" src="${q.img}" alt="" loading="lazy"><span class="zbtn">${ic("search")}</span></div>` : q.pic && window.PIC ? `<div class="qpic noalif zoomable" onclick="Test.zoom(this)">${PIC(q.pic)}<span class="zbtn">${ic("search")}</span></div>` : ""}
       ${q.im && window.ROADSIGN ? `<div class="qimg noalif zoomable" onclick="Test.zoom(this)">${q.im.map(k => (k[0] === "S" ? ROADSIGN : ROADMARK)(k.slice(2)) || "").join("")}<span class="zbtn">${ic("search")}</span></div>` : ""}
       ${s.topic ? `<p style="margin:0">${esc(s.topic)}</p>` : ""}
       <h2>${esc(q.q)} <button class="listen" onclick="Test.read()" title="Tinglash">${ic("volume-2")}</button></h2>
