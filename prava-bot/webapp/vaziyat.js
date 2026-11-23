@@ -237,12 +237,14 @@ const Vz = {
     const sc = this.sc; this.phase = "ask"; this.left = 10;
     $("vzQ").innerHTML = `<div class="vzh">IMTIHON SAVOLI</div><div class="vzcard">${sc.q}<span class="vzt" id="vzT">10</span></div>`;
     $("vzO").innerHTML = sc.options.map((o, k) => `<button onclick="Vz.answer(${k})"><b>${k + 1}</b>${o.t}</button>`).join("");
+    window.Voice?.say(`${sc.q} ` + sc.options.map((o, k) => `${k + 1}: ${o.t}.`).join(" "));
   },
   answer(k) {
     if (this.phase !== "ask") return; const sc = this.sc, ok = k === sc.correct; this.user = k; this.ok = ok;
     [...$("vzO").children].forEach((b, j) => { b.disabled = true; b.classList.add(j === sc.correct ? "good" : j === k ? "bad" : "dim"); });
     $("vzQ").querySelector(".vzh").textContent = ok ? "TO'G'RI JAVOB" : k < 0 ? "VAQT TUGADI" : "NOTO'G'RI";
     if (ok) { Snd.ok(); hap("notificationOccurred", "success"); }
+    window.Voice?.say(ok ? "To'g'ri!" : k < 0 ? "Vaqt tugadi." : `Noto'g'ri. To'g'ri javob: ${sc.options[sc.correct].t}.`);
     setTimeout(() => { $("vzO").innerHTML = ""; this.start(ok || k < 0 ? sc.options[sc.correct].order : sc.options[k].order, ok || k < 0); }, 900);
   },
   // tartib bo'yicha harakat; noto'g'ri tartibda — ustunlikka ega transport ham yo'lga chiqadi va to'qnashuv bo'ladi
@@ -304,7 +306,7 @@ const Vz = {
       <div class="vzbtns">${this.i + 1 < SC.length ? `<button class="btn" onclick="Vz.next()">Keyingi vaziyat →</button>` : ""}<button class="btn ghost" onclick="Vz.play(Vz.i)">Qayta</button><button class="btn ghost" onclick="Vz.close()">Ro'yxat</button></div>`;
   },
   next() { const paid = typeof ME !== "undefined" && ME && ME.paid; if (!paid && this.i + 1 >= FREE) { this.close(); return buy(); } this.play(this.i + 1); },
-  close() { this.run = false; Snd.siren(false); $("vz").style.display = "none"; this.open(); },
+  close() { window.Voice?.stop(); this.run = false; Snd.siren(false); $("vz").style.display = "none"; this.open(); },
   loop(now, gen) {
     if (!this.run || gen !== this.gen) return;
     const dt = Math.min(0.05, (now - this.last) / 1000); this.last = now; this.t += dt;

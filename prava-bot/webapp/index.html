@@ -118,9 +118,15 @@
   #gearInd { font-size: 26px; font-weight: 900; color: #ffd54f; min-width: 22px; text-align: center; }
   @media (orientation: portrait) { #dash { bottom: auto; top: 60px; } }
   #game.cabin .msg { top: calc(min(30vw, 360px) / 3.2 + 44px); max-width: 56%; }
+  /* ixcham tablo (standart): kichik spidometr; bosilsa kattalashadi */
+  #dash { pointer-events: auto; cursor: pointer; }
+  #game.mini #dash { padding: 2px 8px; gap: 4px; border-radius: 12px; opacity: .92; }
+  #game.mini #dash > svg { width: 62px !important; height: 62px !important; }
+  #game.mini #gearInd { font-size: 20px; } #game.mini .tl { font-size: 16px; }
   /* portretda topshiriq matni tablo ostida chiqsin (ustma-ust tushmasin) */
   @media (orientation: portrait) {
     #game { --dashTop: 60px; --dsz: min(16vh, 120px); }
+    #game.mini { --dsz: 62px; }
     #game.cabin { --dashTop: max(60px, var(--mirB, 60px)); }
     #dash { top: var(--dashTop); }
     #dash > svg { width: var(--dsz); height: var(--dsz); }
@@ -190,6 +196,8 @@
   .prof { display: flex; gap: 14px; align-items: center; }
   .sec { margin: 18px 0 6px; font-size: 13px; font-weight: 800; letter-spacing: .6px; color: var(--muted); text-transform: uppercase; }
   .tile { border-radius: 16px; border: 0; box-shadow: var(--shadow); }
+  .vbtn, .listen { background: var(--card); color: var(--text); border: 1px solid var(--border); border-radius: 10px; padding: 2px 8px; font-size: 16px; vertical-align: middle; }
+  .listen { font-size: 15px; padding: 1px 7px; margin-left: 4px; }
 </style>
 </head>
 <body>
@@ -209,12 +217,12 @@
 
 <div id="game">
   <canvas id="cv"></canvas>
-  <div class="hud"><span id="hTime">⏱ 0.0</span><span id="hStep">1/12</span><span id="hPen">Xato: 0/3</span></div>
+  <div class="hud"><span id="hTime">⏱ 0.0</span><span id="hStep">1/12</span><span id="hPen">Ball: 100</span></div>
   <div class="msg" id="hMsg"></div>
   <button class="ctlb exit" onclick="Drive.stop(true)">✕ Chiqish</button>
   <button class="ctlb cam" onclick="Drive.toggleCam()" title="Kamera">🎥</button>
   <button class="ctlb" id="bSnd" onclick="Drive.toggleSound()" title="Ovoz">🔊</button>
-  <div id="dash">
+  <div id="dash" onclick="toggleDash()" title="Tablo: kichik / katta">
     <span class="tl" id="tlL">⬅</span>
     <svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="56" fill="#111" stroke="#444" stroke-width="3"/>
       <g id="ticks"></g><text x="60" y="88" fill="#fff" font-size="20" font-weight="800" text-anchor="middle" id="spd">0</text>
@@ -261,7 +269,7 @@ async function api(path, body) {
 async function load() {
   if (!INIT) { app.innerHTML = `<h1>🚦 Yo'l qoidasi</h1><p>Bu ilovani Telegram bot orqali oching.</p>`; return; }
   try { ME = await api("/api/me"); const d = await api("/api/questions"); QS = d.questions; TOTAL = d.total;
-    COURSE = d.course || []; QMAP = new Map(QS.map(q => [String(q.id), q]));
+    COURSE = d.course || []; QMAP = new Map(QS.map(q => [String(q.id), q])); await Mist.load();
     if (location.hash === "#admin" && ME.admin) Admin.open(); else home(); }
   catch (e) { app.innerHTML = `<h1>Xatolik</h1><p>Ma'lumot yuklanmadi. Botni qayta oching.</p>`; }
 }
@@ -398,6 +406,7 @@ function practiceView() {
     <button class="tile" onclick="Vz.open()"><span class="ic">🎬</span><div><b>3D vaziyatli savollar</b><span>Kim birinchi o'tadi? Xato javobda — to'qnashuv</span></div></button>
     <button class="tile" onclick="Test.start('practice')"><span class="ic">📘</span><div><b>Mavzu bo'yicha test</b><span>${QS.length} ta savol${QS.length > 20 ? `, ${new Set(QS.map(q => q.t)).size} ta mavzu` : ""} — izoh va YHQ matni bilan</span></div></button>
     <button class="tile" onclick="${ME.paid ? "Test.start('exam')" : "buy()"}"><span class="ic">⏱</span><div><b>Imtihon ${ME.paid ? "" : "👑"}</b><span>Haqiqiy imtihondek: 20 ta savol, 25 daqiqa, 2 tagacha xato</span></div></button>
+    <button class="tile" onclick="Mist.show()"><span class="ic">📕</span><div><b>Xatolar daftari</b><span>${Mist.ids.length ? `${Mist.ids.length} ta savolda xato qilgansiz — ustida ishlang` : "Xato qilgan savollaringiz shu yerga yig'iladi"}</span></div></button>
     <div class="stats"><div class="stat"><b>${ME.best_test || 0}/20</b>eng yaxshi imtihon</div><div class="stat"><b>${ME.best_drive ? ME.best_drive + " s" : "—"}</b>eng tez avtodrom</div></div>
   </div>`;
 }
@@ -435,6 +444,10 @@ function profileView() {
       : ME.paid ? "" : `<div class="card"><h3>👑 To'liq versiya</h3><p>Barcha ${total} ta dars, ${TOTAL} ta savol, imtihon rejimi va barcha 3D vaziyatlar.</p>
         <button class="btn" onclick="buy()">⭐ Ochish — ${ME.price} Stars</button></div>`}
     <div class="sec">Sozlamalar</div>
+    <div class="card"><h3>🔊 Ovozli yordamchi</h3><p>Savollar, izohlar va avtodromdagi ko'rsatmalar ovoz chiqarib o'qib beriladi.${Voice.ok() ? "" : " (Bu qurilmada nutq sintezi yo'q.)"}</p>
+      <div class="alif" style="margin-top:8px"><button class="${Voice.on ? "on" : ""}" onclick="Voice.set(true);home()">Yoqilgan</button><button class="${Voice.on ? "" : "on"}" onclick="Voice.set(false);home()">O'chirilgan</button>
+      <button onclick="Voice.say('Salom! Men sizga yol qoidalarini organishda yordam beraman.')">▶ Sinab ko'rish</button></div></div>
+    <button class="tile" onclick="Mist.show()"><span class="ic">📕</span><div><b>Xatolar daftari</b><span>${Mist.ids.length} ta savol · avtodrom xatolari</span></div></button>
     <div class="card"><h3>🔤 Alifbo</h3><p>Savollar qaysi yozuvda ko'rsatilsin?</p>
       <div class="alif" style="margin-top:8px"><button onclick="Alif.set('yangi')" data-a="yangi">Ö ö Ş ş Ç ç Ğ ğ</button><button onclick="Alif.set('eski')" data-a="eski">O' o' Sh sh Ch ch G' g'</button></div></div>
     ${ME.admin ? `<button class="tile" onclick="Admin.open()"><span class="ic">🛠</span><div><b>Admin panel</b><span>Statistika, foydalanuvchilar, narx, xabar yuborish</span></div></button>` : ""}
@@ -475,6 +488,89 @@ const SIGN = {
   solid: `<svg viewBox="0 0 100 100"><rect width="100" height="100" fill="#555b63"/><rect x="47" y="0" width="6" height="100" fill="#fff"/></svg>`,
   dashed: `<svg viewBox="0 0 100 100"><rect width="100" height="100" fill="#555b63"/><rect x="47" y="4" width="6" height="22" fill="#fff"/><rect x="47" y="40" width="6" height="22" fill="#fff"/><rect x="47" y="76" width="6" height="22" fill="#fff"/></svg>`,
 };
+// ================= OVOZLI YORDAMCHI (telefonning o'z nutq sintezi, bepul) =================
+// O'zbek ovozi bo'lmasa — turkcha ovoz ishlatiladi: yangi alifbo (ş, ç, ö, ğ) turkchaga yaqin o'qiladi.
+const UZN = (() => {
+  const one = ["", "bir", "ikki", "uch", "to'rt", "besh", "olti", "yetti", "sakkiz", "to'qqiz"];
+  const ten = ["", "o'n", "yigirma", "o'ttiz", "qirq", "ellik", "oltmish", "yetmish", "sakson", "to'qson"];
+  const w = n => { n = Math.floor(n); if (n === 0) return "nol"; let r = [];
+    if (n >= 1000) { const t = Math.floor(n / 1000); r.push(t === 1 ? "ming" : w(t) + " ming"); n %= 1000; }
+    if (n >= 100) { const h = Math.floor(n / 100); r.push(h === 1 ? "yuz" : one[h] + " yuz"); n %= 100; }
+    if (n >= 10) { r.push(ten[Math.floor(n / 10)]); n %= 10; } if (n) r.push(one[n]); return r.join(" "); };
+  const ord = s => s + (/[aeiou']$/i.test(s) ? "nchi" : "inchi");
+  return t => t.replace(/(\d+),(\d+)/g, (m, a, b) => `${w(+a)} butun ${w(+b)}`)
+    .replace(/(\d+)-(band|mashq|dars|ilova|bo'lim|o'rin|kun)/g, (m, a, b) => `${ord(w(+a))} ${b}`)
+    .replace(/(\d+)\.(\d+)(\.\d+)?/g, (m, a, b, c) => `${w(+a)} nuqta ${w(+b)}${c ? " nuqta " + w(+c.slice(1)) : ""}`)
+    .replace(/\d+/g, m => w(+m));
+})();
+const Voice = {
+  on: lsGet("voice") !== "0", v: null,
+  ok() { return "speechSynthesis" in window; },
+  pick() { if (!this.ok()) return; const vs = speechSynthesis.getVoices();
+    this.v = vs.find(v => /^uz/i.test(v.lang)) || vs.find(v => /^tr/i.test(v.lang)) || null; },
+  set(on) { this.on = !!on; lsSet("voice", on ? 1 : 0); if (!on) this.stop(); document.querySelectorAll(".vbtn").forEach(b => b.textContent = on ? "🔊" : "🔇"); },
+  prep(t) {
+    t = String(t).replace(/<[^>]+>/g, " ").replace(/[\u{1F000}-\u{1FFFF}☀-➿️→←↑↓✓✔✕×»«"“”]/gu, " ")
+      .replace(/km\/soat/g, "kilometr soat").replace(/\bYHQ\b/g, "Yo'l harakati qoidalari").replace(/\bYTH\b/g, "Yo'l transport hodisasi")
+      .replace(/(\d)\s?m\b/g, "$1 metr").replace(/−/g, "minus ");
+    t = Alif.conv(UZN(t));
+    if (this.v && /^uz/i.test(this.v.lang)) return t;
+    return t.replace(/[ʻ‘’'`]/g, "").replace(/x/g, "h").replace(/X/g, "H").replace(/q/g, "k").replace(/Q/g, "K").replace(/ğ/g, "g").replace(/Ğ/g, "G")
+      .replace(/j/g, "c").replace(/J/g, "C");
+  },
+  say(t, queue) {
+    if (!this.on || !this.ok() || !t) return;
+    if (!this.v) this.pick();
+    if (!queue) speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(this.prep(t));
+    if (this.v) { u.voice = this.v; u.lang = this.v.lang; } else u.lang = "tr-TR";
+    u.rate = 1.02; speechSynthesis.speak(u);
+  },
+  stop() { if (this.ok()) speechSynthesis.cancel(); },
+};
+if (Voice.ok()) { Voice.pick(); speechSynthesis.onvoiceschanged = () => Voice.pick(); }
+window.Voice = Voice;
+const vbtn = () => `<button class="vbtn" onclick="Voice.set(!Voice.on)" title="Ovozli yordamchi">${Voice.on ? "🔊" : "🔇"}</button>`;
+
+// ================= XATOLAR DAFTARI (Telegram bulutida saqlanadi — boshqa qurilmada ham ko'rinadi) =================
+const Cloud = {
+  get(k) { return new Promise(r => { const cs = tg && tg.CloudStorage; if (cs && tg.isVersionAtLeast && tg.isVersionAtLeast("6.9")) cs.getItem(k, (e, v) => r(e ? lsGet(k) : (v || lsGet(k)))); else r(lsGet(k)); }); },
+  set(k, v) { lsSet(k, v); const cs = tg && tg.CloudStorage; if (cs && tg.isVersionAtLeast && tg.isVersionAtLeast("6.9")) try { cs.setItem(k, v, () => {}); } catch (e) {} },
+};
+const Mist = {
+  ids: [], drive: {},
+  async load() {
+    try { this.ids = ((await Cloud.get("wrong")) || "").split(",").filter(Boolean); } catch (e) {}
+    try { this.drive = JSON.parse((await Cloud.get("derr")) || "{}") || {}; } catch (e) { this.drive = {}; }
+  },
+  save() { Cloud.set("wrong", this.ids.slice(-500).join(",")); },
+  add(id) { id = String(id); this.ids = this.ids.filter(x => x !== id); this.ids.push(id); this.save(); },
+  remove(id) { id = String(id); const n = this.ids.length; this.ids = this.ids.filter(x => x !== id); if (n !== this.ids.length) this.save(); },
+  addDrive(list) { list.forEach(w => { const k = w.slice(0, 120); this.drive[k] = (this.drive[k] || 0) + 1; });
+    const top = Object.entries(this.drive).sort((a, b) => b[1] - a[1]).slice(0, 25); this.drive = Object.fromEntries(top); Cloud.set("derr", JSON.stringify(this.drive)); },
+  list() { return this.ids.map(id => QMAP.get(id)).filter(Boolean); },
+  show() {
+    const qs = this.list(), dr = Object.entries(this.drive).sort((a, b) => b[1] - a[1]);
+    app.innerHTML = `<h1>📕 Xatolar daftari</h1><p>Xato qilgan savollaringiz va avtodromdagi xatolaringiz shu yerda yig'iladi. To'g'ri javob bersangiz — savol daftardan o'chadi.</p>
+      <div class="card"><h3>📘 Test savollari: ${qs.length} ta</h3>
+        ${qs.length ? `<button class="btn" onclick="Mist.practice()">Xatolar ustida ishlash</button>
+          <ol style="margin:10px 0 0;padding-left:20px;color:var(--muted);font-size:14px;line-height:1.5">${qs.slice(-15).reverse().map(q => `<li>${esc(q.q)}</li>`).join("")}</ol>
+          ${qs.length > 15 ? `<p style="font-size:13px">...va yana ${qs.length - 15} ta</p>` : ""}` : `<p>Hozircha xato yo'q. Zo'r! 👏</p>`}</div>
+      <div class="card"><h3>🏁 Avtodromdagi xatolar</h3>
+        ${dr.length ? dr.map(([w, n]) => `<div class="rrow"><span class="nm" style="font-weight:600;font-size:14px">${esc(w)}</span><span class="xp">${n} marta</span></div>`).join("")
+          + `<button class="btn ghost" onclick="askYes('Avtodrom xatolari tarixini tozalaymizmi?').then(y=>{if(y){Mist.drive={};Cloud.set('derr','{}');Mist.show()}})">Tarixni tozalash</button>`
+          : `<p>Avtodromda hali xato qayd etilmagan.</p>`}</div>
+      <button class="btn ghost" onclick="home()">Orqaga</button>`;
+  },
+  practice() {
+    const list = shuffle(this.list()).slice(0, 20); if (!list.length) return this.show();
+    Test.st = { mode: "mistakes", list, i: 0, ok: 0, err: 0, done: false }; clearInterval(Test.timer); scrollTo(0, 0); Test.render();
+  },
+};
+window.Mist = Mist;
+
+function toggleDash() { const g = document.getElementById("game"), m = !g.classList.contains("mini"); g.classList.toggle("mini", m); lsSet("dashMini", m ? 1 : 0); }
+document.getElementById("game").classList.toggle("mini", lsGet("dashMini") !== "0");
 const shuffle = a => a.map(x => [Math.random(), x]).sort((p, q) => p[0] - q[0]).map(x => x[1]);
 
 const esc = v => String(v).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -509,24 +605,27 @@ const Test = {
     const s = this.st, q = s.list[s.i];
     app.innerHTML = `
       <div class="top"><span>${s.i + 1} / ${s.list.length}</span>
-        <span>${s.mode === "exam" ? `⏱ <b id="time"></b> · ❌ ${s.err}/2` : `✅ ${s.ok} · ❌ ${s.err}`}</span></div>
-      ${s.mode === "lesson" ? `<p style="margin:2px 0 0;font-weight:700">📚 ${esc(s.title)}</p>` : ""}
+        <span>${s.mode === "exam" ? `⏱ <b id="time"></b> · ❌ ${s.err}/2` : `✅ ${s.ok} · ❌ ${s.err}`} ${vbtn()}</span></div>
+      ${s.mode === "lesson" ? `<p style="margin:2px 0 0;font-weight:700">📚 ${esc(s.title)}</p>` : s.mode === "mistakes" ? `<p style="margin:2px 0 0;font-weight:700">📕 Xatolar ustida ishlash</p>` : ""}
       <div class="bar"><i style="width:${s.i / s.list.length * 100}%"></i></div>
       ${q.s ? `<div class="sign">${SIGN[q.s] || ""}</div>` : ""}
       ${q.im && window.ROADSIGN ? `<div class="qimg noalif">${q.im.map(k => (k[0] === "S" ? ROADSIGN : ROADMARK)(k.slice(2)) || "").join("")}</div>` : ""}
       ${s.topic ? `<p style="margin:0">${esc(s.topic)}</p>` : ""}
-      <h2>${esc(q.q)}</h2>
+      <h2>${esc(q.q)} <button class="listen" onclick="Test.read()" title="Tinglash">🔈</button></h2>
       ${q.o.map((t, k) => { const c = q.oi && window.ROADSIGN && (t.match(/[1-7]\.\d{1,2}(\.\d{1,2})?/) || [])[0];
         return `<button class="opt${c ? " withimg" : ""}" onclick="Test.answer(${k})">${c ? `<span class="oimg noalif">${ROADSIGN(c) || ""}</span>` : ""}<span>${esc(t)}</span></button>`; }).join("")}
       <div id="after"></div>
       <button class="btn ghost" onclick="Test.quit()">Chiqish</button>`;
     if (s.mode === "exam") this.tick();
+    this.read();
   },
+  read() { const q = this.st.list[this.st.i]; Voice.say(`${q.q}. ` + q.o.map((t, k) => `${k + 1}: ${t}.`).join(" ")); },
   answer(k) {
     const s = this.st, q = s.list[s.i], b = document.querySelectorAll(".opt");
     if (b[0].disabled) return;
     b.forEach(x => x.disabled = true); b[q.a].classList.add("ok");
-    if (k === q.a) s.ok++; else { s.err++; b[k].classList.add("bad"); }
+    if (k === q.a) { s.ok++; Mist.remove(q.id); } else { s.err++; b[k].classList.add("bad"); Mist.add(q.id); }
+    Voice.say(k === q.a ? (s.mode === "exam" ? "To'g'ri." : `To'g'ri! ${q.e || ""}`) : (s.mode === "exam" ? "Noto'g'ri." : `Noto'g'ri. To'g'ri javob: ${q.o[q.a]}. ${q.e || ""}`));
     tg && tg.HapticFeedback && tg.HapticFeedback.notificationOccurred(k === q.a ? "success" : "error");
     if (s.mode === "exam" && s.err > 2) return setTimeout(() => this.finish("2 tadan ko'p xato"), 800);
     const last = s.i === s.list.length - 1;
@@ -535,13 +634,13 @@ const Test = {
   },
   next() { const s = this.st; if (s.i === s.list.length - 1) return this.finish(); s.i++; this.render(); },
   quit() {
-    clearInterval(this.timer);
+    clearInterval(this.timer); Voice.stop();
     if (this.st && this.st.mode === "lesson" && this.st.i > 0 && !this.st.done) return askYes("Darsdan chiqasizmi? Natija saqlanmaydi.").then(y => y && home());
     home();
   },
   async finish(reason) {
     const s = this.st; if (s.done) return; s.done = true; clearInterval(this.timer);
-    if (s.mode === "lesson") return Learn.finish(s);
+    Voice.stop(); if (s.mode === "lesson") return Learn.finish(s);
     const exam = s.mode === "exam", pass = exam && !reason && s.err <= 2;
     if (exam) { try { ME = { ...ME, ...(await api("/api/result", { kind: "test", score: s.ok })) }; } catch (e) {} }
     app.innerHTML = `
@@ -576,13 +675,21 @@ function carSelect() {
     <p class="noalif" style="font-size:12px">3D modellar (CC BY 4.0): Gentra — uzb_rx7, Malibu 2022 — slavanik24250794, Damas — own.guest,
       tartibga soluvchi — LokitoBlu (Sketchfab). Chevrolet nomlari GM kompaniyasining savdo belgilari.</p>`;
 }
-function showDriveResult(passed, reason, time, pen, limit) {
+function showDriveResult(passed, reason, time, score, log, pass) {
+  log = log || [];
   app.innerHTML = `
-    <h1>${passed ? "🎉 Avtodromdan o'tdingiz!" : "😕 Avtodromdan o'ta olmadingiz"}</h1>
-    ${reason ? `<p>Sabab: ${reason}</p>` : ""}
-    <div class="stats"><div class="stat"><b>${time} s</b>vaqt</div><div class="stat"><b>${pen}</b>xato</div></div>
-    <p>O'tish sharti (o'yin qoidasi): 12 ta mashqni bajarish va ${limit} ta xatoga yetkazmaslik.</p>
+    <div class="res"><div class="em">${passed ? "🎉" : "😕"}</div>
+    <h1>${passed ? "Avtodromdan o'tdingiz!" : "Avtodromdan o'ta olmadingiz"}</h1>
+    ${reason ? `<p>Sabab: ${esc(reason)}</p>` : ""}</div>
+    <div class="stats g3"><div class="stat"><b style="color:${score >= 90 ? "var(--ok)" : score >= pass ? "#c98a00" : "var(--bad)"}">${score}</b>ball (100 dan)</div>
+      <div class="stat"><b>${time} s</b>vaqt</div><div class="stat"><b>${log.length}</b>xato</div></div>
+    <div class="card"><h3>📋 Xatolaringiz</h3>
+      ${log.length ? log.map((x, k) => `<div class="rrow"><span class="n">${k + 1}</span><span class="nm" style="font-weight:600;font-size:14px">${esc(x.why)}</span><span class="xp" style="color:var(--bad)">−${x.p}</span></div>`).join("")
+        : `<p>Birorta ham xato yo'q — a'lo! 👏</p>`}</div>
+    <div class="card"><h3>ℹ️ Ball qanday hisoblanadi?</h3><p>100 balldan boshlanadi. Jiddiy xato (qizil chiroq, piyodaga yo'l bermaslik, STOP, kech tormoz) — −20,
+      o'rtacha (povorotnik, kamar, to'xtamaslik) — −10, yengil (bordyurga tegish, tezlik) — −5. O'tish uchun kamida ${pass} ball kerak.</p></div>
     <button class="btn" onclick="Drive.start()">Qaytadan</button>
+    <button class="btn ghost" onclick="Mist.show()">📕 Xatolar daftari</button>
     <button class="btn ghost" onclick="carSelect()">Boshqa mashina</button>
     <button class="btn ghost" onclick="home()">Bosh sahifa</button>`;
 }
