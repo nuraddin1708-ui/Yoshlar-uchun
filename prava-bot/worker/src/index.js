@@ -22,7 +22,7 @@ export class Store extends DurableObject {
       id INTEGER PRIMARY KEY, name TEXT, paid INTEGER DEFAULT 0, paid_at INTEGER,
       charge_id TEXT, best_test INTEGER DEFAULT 0, best_drive INTEGER)`);
     // yangi ustunlar (eski bazaga ham qo'shiladi)
-    for (const col of ["created_at INTEGER", "last_seen INTEGER", "paid_amount INTEGER", "username TEXT", "gift INTEGER DEFAULT 0", "blocked INTEGER DEFAULT 0", "banned INTEGER DEFAULT 0"])
+    for (const col of ["created_at INTEGER", "last_seen INTEGER", "paid_amount INTEGER", "username TEXT", "gift INTEGER DEFAULT 0", "blocked INTEGER DEFAULT 0", "banned INTEGER DEFAULT 0", "promo INTEGER DEFAULT 0"])
       try { this.sql.exec(`ALTER TABLE users ADD COLUMN ${col}`); } catch (e) { /* allaqachon bor */ }
     this.sql.exec(`CREATE TABLE IF NOT EXISTS payments (charge_id TEXT PRIMARY KEY, user_id INTEGER, amount INTEGER, at INTEGER, refunded INTEGER DEFAULT 0)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS settings (k TEXT PRIMARY KEY, v TEXT)`);
@@ -85,6 +85,7 @@ export class Store extends DurableObject {
       avgTest: one("SELECT ROUND(AVG(best_test), 1) a FROM users WHERE best_test > 0").a,
       blocked: one("SELECT COUNT(*) n FROM users WHERE blocked = 1").n,
       banned: one("SELECT COUNT(*) n FROM users WHERE banned = 1").n,
+      promoUsed: one("SELECT COUNT(*) n FROM users WHERE promo = 1").n,
       price: this.getSetting("price"),
       broadcast: this.sql.exec("SELECT id, sent, failed, total, done, started FROM broadcast ORDER BY id DESC LIMIT 1").toArray()[0] || null,
     };
@@ -93,10 +94,10 @@ export class Store extends DurableObject {
     const like = `%${q}%`, w = [];
     const args = [];
     if (q) { w.push("(name LIKE ? OR username LIKE ? OR CAST(id AS TEXT) LIKE ?)"); args.push(like, like, like); }
-    if (filter === "paid") w.push("paid = 1 AND gift = 0"); if (filter === "gift") w.push("paid = 1 AND gift = 1"); if (filter === "free") w.push("paid = 0"); if (filter === "banned") w.push("banned = 1");
+    if (filter === "paid") w.push("paid = 1 AND gift = 0"); if (filter === "gift") w.push("paid = 1 AND gift = 1"); if (filter === "free") w.push("paid = 0"); if (filter === "banned") w.push("banned = 1"); if (filter === "promo") w.push("promo = 1");
     const where = w.length ? "WHERE " + w.join(" AND ") : "";
     const total = this.sql.exec(`SELECT COUNT(*) n FROM users ${where}`, ...args).toArray()[0].n;
-    const rows = this.sql.exec(`SELECT id, name, username, paid, gift, paid_at, paid_amount, charge_id, best_test, best_drive, created_at, last_seen, blocked, banned
+    const rows = this.sql.exec(`SELECT id, name, username, paid, gift, paid_at, paid_amount, charge_id, best_test, best_drive, created_at, last_seen, blocked, banned, promo
       FROM users ${where} ORDER BY COALESCE(last_seen, created_at, 0) DESC LIMIT 30 OFFSET ?`, ...args, offset).toArray();
     return { total, rows };
   }
@@ -105,6 +106,17 @@ export class Store extends DurableObject {
     if (on) this.sql.exec("UPDATE users SET paid = 1, gift = 1, paid_at = ? WHERE id = ?", now(), id);
     else this.sql.exec("UPDATE users SET paid = 0, gift = 0 WHERE id = ?", id);
     return this.sql.exec("SELECT id, paid, gift FROM users WHERE id = ?", id).toArray()[0];
+  }
+  // kanal aksiyasi: birinchi N kishiga Premium (bir marta, atomar — Durable Object ichida)
+  promoCount() { return this.sql.exec("SELECT COUNT(*) n FROM users WHERE promo = 1").toArray()[0].n; }
+  claimPromo(id, limit) {
+    this.getUser(id);
+    const u = this.sql.exec("SELECT paid, promo FROM users WHERE id = ?", id).toArray()[0];
+    if (u.promo) return { ok: true, already: true };
+    if (u.paid) return { ok: true, paid: true };
+    if (this.promoCount() >= limit) return { ok: false, full: true };
+    this.sql.exec("UPDATE users SET paid = 1, gift = 1, promo = 1, paid_at = ? WHERE id = ?", now(), id);
+    return { ok: true, left: limit - this.promoCount() };
   }
   ban(id, on) { this.getUser(id); this.sql.exec("UPDATE users SET banned = ? WHERE id = ?", on ? 1 : 0, id); return { id, banned: !!on }; }
   isBanned(id) { return !!this.sql.exec("SELECT banned FROM users WHERE id = ?", id).toArray()[0]?.banned; }
@@ -164,6 +176,30 @@ const safeEqual = (a, b) => { if (a.length !== b.length) return false; let d = 0
 async function price(env) { const p = parseInt(await store(env).getSetting("price"), 10); return p > 0 ? p : parseInt(env.PRICE_STARS || "25", 10); }
 // To'lov rejimi (admin panelda): "required" — to'liq versiya pullik; "optional" — hammasi bepul, to'lov ixtiyoriy (qo'llab-quvvatlash)
 async function payMode(env) { return (await store(env).getSetting("paymode")) === "optional" ? "optional" : "required"; }
+// Kanal aksiyasi sozlamalari (admin panelda): kanal @username, limit (standart 1000), yoqilgan/o'chirilgan
+async function promo(env) {
+  const s = store(env), ch = (await s.getSetting("promo_channel")) || "", lim = parseInt(await s.getSetting("promo_limit"), 10) || 1000;
+  const on = (await s.getSetting("promo_on")) === "1" && !!ch, used = await s.promoCount();
+  return { on, channel: ch, limit: lim, used, left: Math.max(0, lim - used) };
+}
+// foydalanuvchi kanalga a'zomi? (bot kanalda admin bo'lishi shart)
+async function isMember(env, channel, uid) {
+  const r = await tg(env, "getChatMember", { chat_id: channel, user_id: uid });
+  if (!r.ok) return { error: r.description || "tekshirib bo'lmadi" };
+  return { member: ["member", "administrator", "creator"].includes(r.result.status) || (r.result.status === "restricted" && r.result.is_member) };
+}
+async function tryPromo(env, uid) {
+  const P = await promo(env);
+  if (!P.on) return { ok: false, msg: "Aksiya hozir faol emas." };
+  if (P.left <= 0) return { ok: false, msg: "Afsuski, 1000 ta joy tugadi." };
+  const m = await isMember(env, P.channel, uid);
+  if (m.error) return { ok: false, msg: "Hozir tekshirib bo'lmadi. Birozdan keyin qayta urinib ko'ring." };
+  if (!m.member) return { ok: false, notMember: true, msg: `Avval ${P.channel} kanaliga a'zo bo'ling, keyin "Tekshirish"ni bosing.` };
+  const r = await store(env).claimPromo(uid, P.limit);
+  if (r.full) return { ok: false, msg: "Afsuski, joylar tugadi." };
+  return { ok: true, msg: r.paid ? "Sizda Premium allaqachon bor." : "🎉 Tabriklaymiz! Premium bepul ochildi." };
+}
+const chanUrl = ch => "https://t.me/" + ch.replace(/^@/, "");
 const webhookSecret = async env => hex(await crypto.subtle.digest("SHA-256", enc.encode("webhook:" + env.BOT_TOKEN))).slice(0, 48);
 // Adminlar: Cloudflare'da ADMIN_IDS (Telegram ID'lar, vergul bilan)
 const isAdmin = (env, id) => String(env.ADMIN_IDS || "").split(/[\s,]+/).filter(Boolean).includes(String(id)) || (env.DEV === "1" && id === 1);
@@ -212,7 +248,11 @@ async function menu(env, origin, u) {
   const rows = [[{ text: "🚗 Avtodrom va test", web_app: { url: origin + "/" } }]];
   const mode = await payMode(env), p = await price(env);
   if (mode === "optional") rows.push([{ text: ab(`⭐ Qo'llab-quvvatlash — ${p}`) + " Stars", callback_data: "buy" }]);
-  else if (!u.paid) rows.push([{ text: ab(`⭐ To'liq versiya — ${p}`) + " Stars", callback_data: "buy" }]);
+  else if (!u.paid) {
+    const P = await promo(env);
+    if (P.on && P.left > 0) rows.push([{ text: ab(`🎁 Premium bepul (${P.left} ta joy qoldi)`), callback_data: "promo" }]);
+    rows.push([{ text: ab(`⭐ To'liq versiya — ${p}`) + " Stars", callback_data: "buy" }]);
+  }
   return { inline_keyboard: rows };
 }
 
@@ -235,6 +275,15 @@ async function onUpdate(env, origin, up) {
     const c = up.callback_query;
     await tg(env, "answerCallbackQuery", { callback_query_id: c.id });
     if (c.data === "buy") await tg(env, "sendInvoice", { chat_id: c.from.id, ...(await invoice(env, c.from.id)) });
+    if (c.data === "promo") {
+      const P = await promo(env);
+      if (P.on) await tg(env, "sendMessage", { chat_id: c.from.id, text: ab(`🎁 Birinchi ${P.limit} kishiga Premium bepul! Qolgan joylar: ${P.left}.\n\n1) Kanalimizga a'zo bo'ling\n2) "Tekshirish" tugmasini bosing`),
+        reply_markup: { inline_keyboard: [[{ text: ab("📢 Kanalga a'zo bo'lish"), url: chanUrl(P.channel) }], [{ text: ab("✅ Tekshirish"), callback_data: "promo_check" }]] } });
+    }
+    if (c.data === "promo_check") {
+      const r = await tryPromo(env, c.from.id);
+      await tg(env, "sendMessage", { chat_id: c.from.id, text: ab(r.msg), ...(r.ok ? { reply_markup: { inline_keyboard: [[{ text: "🚗 Avtodrom va test", web_app: { url: origin + "/" } }]] } } : {}) });
+    }
     return new Response("ok");
   }
   const m = up.message;
@@ -293,11 +342,20 @@ async function setup(env, origin) {
 async function adminApi(req, env, url, admin) {
   const s = store(env), p = url.pathname.slice("/api/admin/".length), body = req.method === "POST" ? await req.json().catch(() => ({})) : {};
   const log = (action, target, info) => s.log(admin.id, action, target, info);
-  if (p === "stats") return json({ ...(await s.stats()), price: await price(env), paymode: await payMode(env), questions: QUESTIONS.length });
+  if (p === "stats") return json({ ...(await s.stats()), price: await price(env), paymode: await payMode(env), promo: await promo(env), questions: QUESTIONS.length });
   if (p === "audit") return json(await s.auditList());
   if (p === "paymode" && req.method === "POST") {
     const m = body.mode === "optional" ? "optional" : "required";
     await s.setSetting("paymode", m); await log("paymode", null, m); return json({ ok: true, paymode: m });
+  }
+  if (p === "promo" && req.method === "POST") {
+    const ch = String(body.channel || "").trim();
+    if (ch && !/^@[A-Za-z0-9_]{5,32}$/.test(ch)) return json({ error: "Kanal @username ko'rinishida bo'lsin (masalan @yolqoidasi_uz)" }, 400);
+    const lim = parseInt(body.limit, 10); if (!(lim >= 1 && lim <= 1000000)) return json({ error: "Limit 1 dan katta bo'lsin" }, 400);
+    await s.setSetting("promo_channel", ch); await s.setSetting("promo_limit", lim); await s.setSetting("promo_on", body.on && ch ? "1" : "0");
+    let check = null;
+    if (body.on && ch) { const r = await tg(env, "getChatMember", { chat_id: ch, user_id: admin.id }); check = r.ok ? "ok" : (r.description || "xato"); }
+    await log("promo", null, `${body.on ? "on" : "off"} ${ch} ${lim}`); return json({ ok: true, check, promo: await promo(env) });
   }
   if (p === "ban" && req.method === "POST") {
     const id = parseInt(body.id, 10); if (!id) return json({ error: "ID noto'g'ri" }, 400);
@@ -364,7 +422,13 @@ async function route(req, env) {
       const u = await s.getUser(user.id, user.first_name || "", user.username || "");
       if (u.banned) return json({ error: "Hisobingiz bloklangan" }, 403);
       const mode = await payMode(env), access = u.paid || mode === "optional";
-      if (url.pathname === "/api/me") return json({ ...u, paid: access, donor: u.paid, paymode: mode, admin: isAdmin(env, user.id), price: await price(env) });
+      if (url.pathname === "/api/me") { const P = await promo(env);
+        return json({ ...u, paid: access, donor: u.paid, paymode: mode, admin: isAdmin(env, user.id), price: await price(env),
+          promo: P.on && P.left > 0 ? { channel: P.channel, url: chanUrl(P.channel), left: P.left, limit: P.limit } : null }); }
+      if (url.pathname === "/api/promo" && req.method === "POST") {
+        if (!(await s.hit("promo:" + user.id, 6, 60))) return json({ ok: false, msg: "Biroz kuting va qayta urinib ko'ring." }, 429);
+        return json(await tryPromo(env, user.id));
+      }
       if (url.pathname === "/api/questions")
         return json({ paid: access, total: QUESTIONS.length, questions: access ? QUESTIONS : QUESTIONS.slice(0, FREE_QUESTIONS) });
       if (url.pathname === "/api/result" && req.method === "POST") {
