@@ -114,7 +114,26 @@ function simpleCar(spec) {
 // Sxemalardagi belgilar: V — mashinaning gabarit kengligi, D — gabarit uzunligi, K — g'ildirak koleyasi.
 const PX = 10;              // yer teksturasi: 1 m = 10 piksel
 const MAX_ERR = 3;          // (eski) — endi ball tizimi ishlatiladi
-const PASS_SCORE = 70;      // o'yin sharti: 100 balldan boshlanadi, 70 dan kam bo'lsa — o'tmadi
+const PASS_SCORE = 70;
+// alohida mashq ro'yxati va instruktor maslahatlari (YHQ va IIV 27-son buyrug'i talablari asosida)
+const MOD_LIST = [["start", "Harakatni boshlash (START)"], ["zebra", "Piyodalar o'tish joyi"], ["ramp", "Estakada"], ["turn90", "90° burilishlar"],
+  ["box", "Boksga orqa bilan kirish"], ["cross2", "Svetoforli chorraha"], ["snake", "Ilon izi"], ["park", "Parallel parkovka"],
+  ["rail", "Temir yo'l kesishmasi"], ["accel", "Tezlashish bo'lagi"], ["emerg", "Avariya holatda to'xtash"], ["finish", "FINISH"]];
+const TIPS = {
+  start: "Kamarni taqing, tormozni bosib uzatmani D ga qo'ying, chap burilish chirog'ini yoqing va sekin yuring.",
+  zebra: "Piyodalar o'tish joyiga yaqinlashganda sekinlang. Piyoda o'tayotgan bo'lsa — to'xtab, yo'l bering.",
+  ramp: "Estakadada to'xtash chizig'i oldida to'liq to'xtang. Keyin orqaga ketmasdan, gazni ohista bosib qo'zg'aling.",
+  turn90: "Burilishga sekin kiring. Rulni burilish boshlanganda aylantiring, chegara chizig'iga tegmang.",
+  cross1: "Chorrahadan to'g'riga o'ting, svetoforga e'tibor bering.",
+  box: "Boks yonidan o'tib to'xtang. Uzatmani R ga qo'yib, rulni burib, boksga orqa bilan kiring. Keyin oldinga chiqing.",
+  cross2: "Svetoforga qarang: qizilda to'xtash chizig'i oldida to'xtang. O'ngga burilishdan oldin o'ng burilish chirog'ini yoqing.",
+  snake: "Ilon izida tezlikni kamaytiring va rulni silliq aylantiring.",
+  park: "O'ng burilish chirog'ini yoqing. Joydan biroz o'tib to'xtang, R ga qo'yib orqa bilan kiring. Chiqishda chap chiroqni yoqing.",
+  rail: "STOP belgisida to'xtash chizig'i oldida to'liq to'xtang, keyin o'ting.",
+  accel: "Tezlashish bo'lagida tezlikni 20 km/soatdan oshiring, lekin 40 dan oshirmang. Belgigacha yana 20 gacha sekinlashing.",
+  emerg: "Qizil chiroq yonishi bilan darhol tormoz bering — 1 soniya ichida.",
+  finish: "Finish maydonida, 10 metr ichida to'xtang.",
+};      // o'yin sharti: 100 balldan boshlanadi, 70 dan kam bo'lsa — o'tmadi
 // xato og'irligi: jiddiy −20, o'rtacha −10, yengil −5
 function penalty(why) {
   if (/qizil|piyodaga yo'l bermadingiz|kech tormoz|STOP|bajarilmadi/i.test(why)) return 20;
@@ -688,12 +707,29 @@ const Drive = {
       this.hood = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: spec.color, roughness: 0.3, metalness: 0.55, side: THREE.DoubleSide }));
       this.scene.add(this.hood);
     }
-    const s0 = this.course.start;
+    // alohida mashq: oldingi mashq tugagan joydan boshlanadi
+    const C = this.course, o = this.opts || {}; let s0 = C.start, mi = 0; this.target = null;
+    if (o.only) { const k = C.mods.findIndex(m => m.id === o.only);
+      if (k >= 0) { this.target = k; mi = k > 1 && C.mods[k - 1].hide ? k - 1 : k;
+        const prev = C.mods[mi - 1]; if (prev && prev.fe) s0 = { ...adv(prev.fe, 0, spec.len / 2 + 0.6), h: prev.fe.h }; } }
+    // instruktor rejimi: yo'nalish chizig'i (yashil tasma)
+    if (this.guide) { this.scene.remove(this.guide); this.guide.geometry.dispose(); this.guide = null; }
+    if (o.instr && C.path.length > 1) {
+      const v = [], P = C.path, w = 0.3;
+      for (let i = 0; i < P.length - 1; i++) { const a = P[i], b = P[i + 1], dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz); if (L < 0.01 || L > 40) continue;
+        const nx = -dz / L * w, nz = dx / L * w, y = 0.16 + Math.max(C.height(a.x, a.z), C.height(b.x, b.z));
+        v.push(a.x + nx, y, a.z + nz, b.x + nx, y, b.z + nz, b.x - nx, y, b.z - nz, a.x + nx, y, a.z + nz, b.x - nx, y, b.z - nz, a.x - nx, y, a.z - nz); }
+      const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(v, 3));
+      this.guide = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x22ff66, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+      this.guide.renderOrder = 5;
+      this.scene.add(this.guide);
+    }
     this.car = { x: s0.x, z: s0.z, h: s0.h, v: 0, steer: 0, y: 0 };
     Object.assign(this.ctl, { wheel: 0, touch: false, gas: 0, brake: 0, gear: "P", sigL: false, sigR: false, horn: false, cancel: false, belt: false });
     Object.assign(this, { t: 0, pen: 0, mi: 0, log: [], edge: false, edgeT: 0, speeding: false, alarmOn: false, prevFv: null, result: null, keys: {}, blink: 0, frame: 0, beltErr: false, chime: 0, score: 100 });
-    this.syncScore();
-    this.say(`1-mashq: ${this.course.mods[0].name}. Kamarni taqing, tormozni bosib uzatmani D ga qo'ying, chap burilish chirog'ini yoqing. Tezlik — 20 km/soatgacha`, 8);
+    this.mi = mi; this.track = []; this.trackT = 0; this.syncScore();
+    if (this.target !== null && mi > 0) { this.ctl.belt = true; this.say(`Mashq: ${C.mods[this.target].name}. ${o.instr ? TIPS[C.mods[mi].id] || "" : "Uzatmani D ga qo'yib, boshlang."}`, 8); }
+    else this.say(`1-mashq: ${this.course.mods[0].name}. Kamarni taqing, tormozni bosib uzatmani D ga qo'ying, chap burilish chirog'ini yoqing. Tezlik — 20 km/soatgacha`, 8);
     this.syncUI();
     this.run = true; this.last = performance.now(); const gen = this.gen = (this.gen || 0) + 1;
     requestAnimationFrame(t => this.loop(t, gen));
@@ -743,7 +779,7 @@ const Drive = {
   },
   say(t, sec = 4, voice) { const m = ui("hMsg"); m.textContent = t; m.style.display = "block"; this.msgT = sec; window.Voice?.say(voice || t); },
   err(why) {
-    const p = penalty(why); this.pen += 1; this.score -= p; this.log.push({ why, p });
+    const p = penalty(why); this.pen += 1; this.score -= p; this.log.push({ why, p, x: this.car.x, z: this.car.z });
     this.say(`⚠️ ${why} (−${p} ball)`, 5, `Xato. ${why}. Minus ${p} ball.`);
     haptic("note", "warning"); this.syncScore();
     if (this.score < PASS_SCORE) this.end(false, `Ball ${PASS_SCORE} dan kam bo'lib qoldi`);
@@ -826,16 +862,18 @@ const Drive = {
     if (kmh < 18) this.speeding = false;
     else if (kmh > 20.5 && !(m.fast && m.fast(this)) && !this.speeding) { this.speeding = true; this.err("Avtodromda tezlik 20 km/soatdan oshmasligi kerak (3.24 belgisi)"); if (!this.run) return; }
     m.tick?.(this, dt); if (!this.run) return;
+    if ((this.trackT += dt) > 0.25) { this.trackT = 0; if (this.track.length < 8000) this.track.push([c.x, c.z]); }
     if (!m.custom && m.fe && W2L(m.fe, c.x, c.z)[1] > 0) m.done = true;
+    if (m.done && this.target !== null && this.mi >= this.target) return this.end(true, "");
     if (m.done && this.mi < C.mods.length - 1) {
-      this.mi++; const n = C.mods[this.mi];
-      if (n.msg) this.say(n.msg);
-      else if (!n.hide) this.say(`${C.mods.filter((x, i) => i <= this.mi && !x.hide).length}-mashq: ${n.name}`);
+      this.mi++; const n = C.mods[this.mi], tip = this.opts?.instr && TIPS[n.id] ? " " + TIPS[n.id] : "";
+      if (n.msg) this.say(n.msg + tip, tip ? 7 : 4);
+      else if (!n.hide) this.say(`${C.mods.filter((x, i) => i <= this.mi && !x.hide).length}-mashq: ${n.name}.${tip}`, tip ? 7 : 4);
     }
     if (this.t > TIME_LIMIT) return this.end(false, `Vaqt tugadi (${TIME_LIMIT / 60} daqiqa)`);
     const shown = C.mods.filter(x => !x.hide), idx = C.mods.slice(0, this.mi + 1).filter(x => !x.hide).length;
     ui("hTime").textContent = `⏱ ${this.t.toFixed(0)} s`;
-    ui("hStep").textContent = `${Math.max(1, idx)}/${shown.length}`;
+    ui("hStep").textContent = this.target !== null ? "Mashq" : `${Math.max(1, idx)}/${shown.length}`;
 
     // asboblar paneli
     const nd = ui("needle"); if (nd) nd.setAttribute("transform", `rotate(${-120 + Math.min(100, kmh) * 2.4} 60 60)`);
@@ -885,14 +923,18 @@ const Drive = {
   async end(passed, reason) {
     if (!this.run) return; this.run = false; Sound.silence();
     if (passed && this.score < PASS_SCORE) { passed = false; reason = `Ball ${PASS_SCORE} dan kam`; }
-    const time = Math.round(this.t); this.result = { passed, reason, time, pen: this.pen, score: this.score, log: [...this.log] };
+    const practice = this.target !== null;
+    const time = Math.round(this.t); this.result = { passed, reason, time, pen: this.pen, score: this.score, log: [...this.log], track: this.track, practice,
+      modName: practice ? this.course.mods[this.target].name : "" };
     window.Mist?.addDrive(this.log.map(x => x.why));
-    window.Voice?.say(passed ? `Tabriklaymiz! Avtodromdan o'tdingiz. ${this.score} ball.` : `Afsuski, o'ta olmadingiz. ${reason || ""}`);
-    if (passed && window.api) { try { window.setMe(await window.api("/api/result", { kind: "drive", passed: true, time })); } catch (e) {} }
+    window.Voice?.say(practice ? (passed ? `Mashq bajarildi. ${this.score} ball.` : `Mashq bajarilmadi. ${reason || ""}`)
+      : passed ? `Tabriklaymiz! Avtodromdan o'tdingiz. ${this.score} ball.` : `Afsuski, o'ta olmadingiz. ${reason || ""}`);
+    if (passed && !practice && window.api) { try { window.setMe(await window.api("/api/result", { kind: "drive", passed: true, time })); } catch (e) {} }
     ui("game").style.display = "none";
     window.showDriveResult?.(passed, reason, time, this.score, this.log, PASS_SCORE);
   },
   stop() { this.run = false; Sound.silence(); window.Voice?.stop(); ui("game").style.display = "none"; window.home(); },
 };
-window.Drive = Drive;
+Drive.opts = { only: null, instr: false };
+window.Drive = Drive; window.MOD_LIST = MOD_LIST;
 window.CARS = CARS;
