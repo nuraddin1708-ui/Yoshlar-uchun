@@ -245,6 +245,23 @@
   .fside { position: absolute; right: 10px; bottom: 90px; display: flex; flex-direction: column; gap: 14px; }
   .fside button { width: 46px; height: 46px; border-radius: 50%; background: rgba(255,255,255,.14); color: #fff; display: grid; place-items: center; } .fside button .i { width: 22px; height: 22px; }
   .fside button.on { background: #e11d48; } .lockc .fbody { display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .tbar { display: flex; align-items: center; gap: 8px; } .tb, .tbar .vbtn { width: 42px; height: 42px; border-radius: 12px; background: var(--card); color: var(--text); border: 1px solid var(--border); display: grid; place-items: center; padding: 0; }
+  .tb.on { background: var(--primary); color: #fff; border-color: var(--primary); } .tb .i, .tbar .vbtn .i { width: 20px; height: 20px; }
+  .tmid { flex: 1; text-align: center; font-weight: 800; padding: 9px; border-radius: 12px; border: 1.5px solid #e0a800; color: #c98a00; font-size: 15px; }
+  .tnav { display: flex; gap: 6px; overflow-x: auto; margin: 10px -2px 0; padding: 2px; scrollbar-width: none; } .tnav::-webkit-scrollbar { display: none; }
+  .tnav button { flex: none; min-width: 42px; height: 40px; border-radius: 10px; background: var(--card); color: var(--text); border: 1px solid var(--border); font-weight: 700; }
+  .tnav button.ok { background: #16a34a; color: #fff; border-color: #16a34a; } .tnav button.no { background: #dc2626; color: #fff; border-color: #dc2626; }
+  .tnav button.cur { outline: 2.5px solid var(--primary); outline-offset: 1px; }
+  .opt .fk { display: inline-grid; place-items: center; min-width: 34px; height: 26px; border-radius: 8px; background: rgba(31,94,255,.12); color: var(--primary); font-size: 12px; font-weight: 800; margin-right: 10px; flex: none; }
+  .opt { display: flex; align-items: center; } .opt.ok .fk { background: var(--ok); color: #fff; } .opt.bad .fk { background: var(--bad); color: #fff; }
+  .zoomable { position: relative; cursor: zoom-in; }
+  .qimg .zbtn svg, .sign .zbtn svg { width: 18px !important; height: 18px !important; filter: none !important; } .zbtn { position: absolute; right: 4px; bottom: 4px; width: 34px; height: 34px; border-radius: 50%; background: rgba(0,0,0,.55); color: #fff; display: grid; place-items: center; }
+  .zoomov { position: fixed; inset: 0; z-index: 20; background: rgba(0,0,0,.88); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 16px; }
+  .zoomov svg { width: min(90vw, 560px) !important; height: auto !important; max-height: 70vh; } .zoomov p { color: #ccc; }
+  .modal { position: fixed; inset: 0; z-index: 20; background: rgba(0,0,0,.5); display: flex; align-items: flex-end; justify-content: center; }
+  .mbox { background: var(--bg); width: 100%; max-width: 560px; border-radius: 20px 20px 0 0; padding: 18px 16px calc(16px + env(safe-area-inset-bottom)); }
+  .mbox h3 { margin: 0 0 4px; } .mbox .rrow { display: flex; gap: 10px; padding: 9px 4px; font-size: 15px; border-top: 1px solid var(--border); }
+  .mbox textarea { width: 100%; box-sizing: border-box; margin-top: 8px; padding: 10px; border-radius: 10px; border: 1px solid var(--border); background: var(--card); color: var(--text); font: inherit; }
   .tgrid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin: 12px 0; }
   .tk { background: var(--card); color: var(--text); box-shadow: var(--shadow); border-radius: 12px; padding: 10px 0 8px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
   .tk b { font-size: 18px; } .tk small { font-size: 11px; color: var(--muted); } .tk small .i { width: 14px; height: 14px; color: #f5b800; }
@@ -774,6 +791,26 @@ const Cert = {
   },
 };
 
+// ================= SAVOLDAGI XATO HAQIDA XABAR =================
+const Report = {
+  open() {
+    const q = Test.st.list[Test.st.i], z = document.createElement("div"); z.className = "modal";
+    z.innerHTML = `<div class="mbox"><h3>${ic("flag")} Savolda xato bormi?</h3><p style="font-size:13px">Savol #${esc(q.id)}: ${esc(q.q.slice(0, 90))}${q.q.length > 90 ? "…" : ""}</p>
+      ${["To'g'ri javob noto'g'ri belgilangan", "Savol yoki javob tushunarsiz", "Izoh noto'g'ri", "Rasm yoki belgi xato", "Imloviy xato"].map(r => `<label class="rrow"><input type="radio" name="rr" value="${r}"> ${r}</label>`).join("")}
+      <textarea id="rText" rows="3" placeholder="Izoh (ixtiyoriy): to'g'risi qanday?"></textarea>
+      <div class="arow"><button class="btn ghost" onclick="this.closest('.modal').remove()">Bekor</button><button class="btn" onclick="Report.send(this)">Yuborish</button></div></div>`;
+    z.onclick = e => { if (e.target === z) z.remove(); }; document.body.appendChild(z);
+  },
+  async send(btn) {
+    const q = Test.st.list[Test.st.i], r = document.querySelector('input[name="rr"]:checked')?.value || "", c = document.getElementById("rText").value.trim();
+    if (!r && !c) return toast("Sababni tanlang yoki izoh yozing");
+    btn.disabled = true;
+    try { const res = await api("/api/contact", { kind: "err", qid: String(q.id), text: `Savol #${q.id}: ${r}${c ? " — " + c : ""}\n\n«${q.q}»\nBelgilangan javob: ${q.o[q.a]}` });
+      if (res.error) throw new Error(res.error); btn.closest(".modal").remove(); toast("Rahmat! Xabaringiz adminlarga yuborildi.");
+    } catch (e) { btn.disabled = false; toast("Xato: " + e.message); }
+  },
+};
+
 // ================= MUROJAAT: savol va tijorat taklifi =================
 const Contact = {
   async show(kind) {
@@ -976,39 +1013,59 @@ const Test = {
     if (el) el.textContent = `${Math.floor(left / 60000)}:${String(Math.floor(left / 1000) % 60).padStart(2, "0")}`;
     if (left === 0) this.finish("Vaqt tugadi");
   },
-  render() {
-    const s = this.st, q = s.list[s.i];
+  render(noRead) {
+    const s = this.st, q = s.list[s.i]; s.ans ||= [];
+    const done = s.ans[s.i] !== undefined, k0 = s.ans[s.i], allDone = s.list.every((_, j) => s.ans[j] !== undefined), saved = Mist.ids.includes(String(q.id));
+    const title = s.mode === "lesson" ? `${ic("book-open")} ${esc(s.title)}` : s.mode === "mistakes" ? `${ic("notebook-pen")} Xatolar ustida ishlash` : s.mode === "smart" ? `${ic("sparkles")} Aqlli mashq`
+      : s.ticket !== undefined ? `${ic("list-checks")} ${s.ticket + 1}-bilet` : s.mode === "exam" ? `${ic("timer")} Imtihon` : `${ic("book-open")} Mashq`;
     app.innerHTML = `
-      <div class="top"><span>${s.i + 1} / ${s.list.length}</span>
-        <span>${s.mode === "exam" ? `${ic("alarm-clock")} <b id="time"></b> · ${ic("circle-x", "badc")} ${s.err}/2` : `${ic("circle-check", "okc")} ${s.ok} · ${ic("circle-x", "badc")} ${s.err}`} ${vbtn()}</span></div>
-      ${s.mode === "lesson" ? `<p style="margin:2px 0 0;font-weight:700">${ic("book-open")} ${esc(s.title)}</p>` : s.mode === "mistakes" ? `<p style="margin:2px 0 0;font-weight:700">${ic("notebook-pen")} Xatolar ustida ishlash</p>` : s.mode === "smart" ? `<p style="margin:2px 0 0;font-weight:700">${ic("sparkles")} Aqlli mashq</p>` : ""}
-      <div class="bar"><i style="width:${s.i / s.list.length * 100}%"></i></div>
-      ${q.s ? `<div class="sign">${SIGN[q.s] || ""}</div>` : ""}
-      ${q.im && window.ROADSIGN ? `<div class="qimg noalif">${q.im.map(k => (k[0] === "S" ? ROADSIGN : ROADMARK)(k.slice(2)) || "").join("")}</div>` : ""}
+      <div class="tbar"><button class="tb ${saved ? "on" : ""}" onclick="Test.mark(this)" title="Saqlash">${ic("book-marked")}</button><button class="tb" onclick="Test.share()" title="Ulashish">${ic("share-2")}</button>
+        <div class="tmid">${s.mode === "exam" ? `${ic("alarm-clock")} <b id="time"></b>` : `${ic("circle-check", "okc")} ${s.ok} · ${ic("circle-x", "badc")} ${s.err}`}</div>
+        <button class="tb" onclick="Report.open()" title="Xato haqida xabar">${ic("flag")}</button>${vbtn().replace('class="vbtn"', 'class="vbtn tb"')}</div>
+      <div class="tnav" id="tnav">${s.list.map((_, j) => { const a = s.ans[j]; return `<button class="${a === undefined ? "" : a === s.list[j].a ? "ok" : "no"} ${j === s.i ? "cur" : ""}" onclick="Test.go(${j})">${j + 1}</button>`; }).join("")}</div>
+      <p style="margin:6px 0 0;font-weight:700;font-size:14px">${title}${s.mode === "exam" ? ` · ${ic("circle-x", "badc")} ${s.err}/2` : ""}</p>
+      ${q.s ? `<div class="sign zoomable" onclick="Test.zoom(this)">${SIGN[q.s] || ""}</div>` : ""}
+      ${q.im && window.ROADSIGN ? `<div class="qimg noalif zoomable" onclick="Test.zoom(this)">${q.im.map(k => (k[0] === "S" ? ROADSIGN : ROADMARK)(k.slice(2)) || "").join("")}<span class="zbtn">${ic("search")}</span></div>` : ""}
       ${s.topic ? `<p style="margin:0">${esc(s.topic)}</p>` : ""}
       <h2>${esc(q.q)} <button class="listen" onclick="Test.read()" title="Tinglash">${ic("volume-2")}</button></h2>
       ${q.o.map((t, k) => { const c = q.oi && window.ROADSIGN && (t.match(/[1-7]\.\d{1,2}(\.\d{1,2})?/) || [])[0];
-        return `<button class="opt${c ? " withimg" : ""}" onclick="Test.answer(${k})">${c ? `<span class="oimg noalif">${ROADSIGN(c) || ""}</span>` : ""}<span>${esc(t)}</span></button>`; }).join("")}
-      <div id="after"></div>
+        const cls = done ? (k === q.a ? " ok" : k === k0 ? " bad" : "") : "";
+        return `<button class="opt${c ? " withimg" : ""}${cls}" ${done ? "disabled" : ""} onclick="Test.answer(${k})"><span class="fk">F${k + 1}</span>${c ? `<span class="oimg noalif">${ROADSIGN(c) || ""}</span>` : ""}<span>${esc(t)}</span></button>`; }).join("")}
+      <div id="after">${done ? (s.mode !== "exam" ? `<div class="explain">${ic("lightbulb", "gold")} ${esc(q.e)}${window.RULE_ANIM ? (a => a ? `<div class="anim">${a}</div>` : "")(RULE_ANIM(q.src, q.t)) : ""}${q.iq ? `<div class="quote">${ic("scroll-text")} YHQ: «${esc(q.iq)}»</div>` : ""}${q.src ? `<small>${ic("book-marked")} Manba: YHQ, ${esc(q.src)}</small>` : ""}</div>` : "")
+        + `<button class="btn" onclick="Test.next()">${allDone ? "Natija" : "Keyingisi →"}</button>` : ""}</div>
       <button class="btn ghost" onclick="Test.quit()">Chiqish</button>`;
+    const cur = document.querySelector("#tnav .cur"); cur && cur.scrollIntoView({ inline: "center", block: "nearest" });
     if (s.mode === "exam") this.tick();
-    this.read();
+    if (!noRead && !done) this.read();
   },
   read() { const q = this.st.list[this.st.i]; Voice.say(`${q.q}. ` + q.o.map((t, k) => `${k + 1}: ${t}.`).join(" ")); },
+  go(j) { this.st.i = j; this.render(); scrollTo(0, 0); },
   answer(k) {
-    const s = this.st, q = s.list[s.i], b = document.querySelectorAll(".opt");
-    if (b[0].disabled) return;
-    b.forEach(x => x.disabled = true); b[q.a].classList.add("ok");
+    const s = this.st, q = s.list[s.i]; s.ans ||= [];
+    if (s.ans[s.i] !== undefined || s.done) return; s.ans[s.i] = k;
     Stats.add(q, k === q.a);
-    if (k === q.a) { s.ok++; Mist.remove(q.id); } else { s.err++; b[k].classList.add("bad"); Mist.add(q.id); (s.wrong ||= []).push(q); }
+    if (k === q.a) { s.ok++; Mist.remove(q.id); } else { s.err++; Mist.add(q.id); (s.wrong ||= []).push(q); }
     Voice.say(k === q.a ? (s.mode === "exam" ? "To'g'ri." : `To'g'ri! ${q.e || ""}`) : (s.mode === "exam" ? "Noto'g'ri." : `Noto'g'ri. To'g'ri javob: ${q.o[q.a]}. ${q.e || ""}`));
     tg && tg.HapticFeedback && tg.HapticFeedback.notificationOccurred(k === q.a ? "success" : "error");
+    this.render(true);
     if (s.mode === "exam" && s.err > 2) return setTimeout(() => this.finish("2 tadan ko'p xato"), 800);
-    const last = s.i === s.list.length - 1;
-    document.getElementById("after").innerHTML = (s.mode !== "exam" ? `<div class="explain">${ic("lightbulb", "gold")} ${esc(q.e)}${window.RULE_ANIM ? (a => a ? `<div class="anim">${a}</div>` : "")(RULE_ANIM(q.src, q.t)) : ""}${q.iq ? `<div class="quote">${ic("scroll-text")} YHQ: «${esc(q.iq)}»</div>` : ""}${q.src ? `<small>${ic("book-marked")} Manba: YHQ, ${esc(q.src)}</small>` : ""}</div>` : "") +
-      `<button class="btn" onclick="Test.next()">${last ? "Natija" : "Keyingisi →"}</button>`;
   },
-  next() { const s = this.st; if (s.i === s.list.length - 1) return this.finish(); s.i++; this.render(); },
+  next() {
+    const s = this.st, n = s.list.length;
+    for (let d = 1; d <= n; d++) { const j = (s.i + d) % n; if (s.ans[j] === undefined) { s.i = j; this.render(); scrollTo(0, 0); return; } }
+    this.finish();
+  },
+  mark(b) { const id = String(this.st.list[this.st.i].id); if (Mist.ids.includes(id)) { Mist.remove(id); b.classList.remove("on"); toast("Saqlanganlardan olib tashlandi"); } else { Mist.add(id); b.classList.add("on"); toast("Xatolar daftariga saqlandi"); } },
+  share() {
+    const q = this.st.list[this.st.i], link = ME.ref_link || (ME.bot ? `https://t.me/${ME.bot}` : "");
+    const t = `🚦 Savol: ${q.q}\n${q.o.map((o, k) => `${k + 1}) ${o}`).join("\n")}\n\nJavobini bilasizmi? Tekshirib ko'ring 👇`;
+    const u = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(t)}`;
+    tg && tg.openTelegramLink ? tg.openTelegramLink(u) : window.open(u, "_blank");
+  },
+  zoom(el) {
+    const z = document.createElement("div"); z.className = "zoomov noalif"; z.innerHTML = el.innerHTML.replace(/<span class="zbtn">[\s\S]*?<\/span>/, "") + `<p>Yopish uchun bosing</p>`;
+    z.onclick = () => z.remove(); document.body.appendChild(z);
+  },
   quit() {
     clearInterval(this.timer); Voice.stop();
     if (this.st && this.st.mode === "lesson" && this.st.i > 0 && !this.st.done) return askYes("Darsdan chiqasizmi? Natija saqlanmaydi.").then(y => y && home());
@@ -1196,6 +1253,9 @@ const Admin = {
         <div class="alif" style="margin:6px 0"><button id="tkOpen" class="on" onclick="Admin.tickets('open')">Javobsiz</button><button id="tkAll" onclick="Admin.tickets('all')">Hammasi</button></div>
         <div id="aTk"><small>Yuklanmoqda...</small></div>
         <small>Botda ham javob berish mumkin: kelgan xabarga "Reply" qilib yozing.</small></div>
+      <div class="explain"><b>✏️ Savolni tahrirlash</b><br><small>Xato topilsa — shu yerda tuzating. Asl savol saqlanib qoladi, "Aslini tiklash" bilan qaytariladi.</small>
+        <div class="arow"><input id="qeId" placeholder="Savol ID (masalan B-082 yoki 25)"><button class="btn" onclick="Admin.editQ(document.getElementById('qeId').value.trim())">Ochish</button></div>
+        <div id="qeBox"></div></div>
       <div class="explain"><b>🤝 Tijorat taklifi matni</b><br><small>Bo'sh qoldirsangiz — standart matn (foydalanuvchilar soni bilan) ko'rsatiladi.</small>
         <textarea id="bizT" rows="5" placeholder="Hamkorlik va reklama bo'yicha taklif matni">${esc(s.biz_text || "")}</textarea>
         <button class="btn" onclick="Admin.biz()">Saqlash</button></div>
@@ -1238,13 +1298,32 @@ const Admin = {
     if (!(await askYes(m === "optional" ? "To'lov ixtiyoriy bo'ladi: barcha bo'limlar hammaga bepul ochiladi. Rozimisiz?" : "To'lov majburiy bo'ladi: to'lamaganlarga faqat bepul qism qoladi. Rozimisiz?"))) return;
     try { await api("/api/admin/paymode", { mode: m }); say("Saqlandi"); this.open(); } catch (e) { say("Xato: " + e.message); }
   },
+  async editQ(id, scroll) {
+    const box = document.getElementById("qeBox"); if (!box || !id) return; document.getElementById("qeId").value = id;
+    try { const d = await api("/api/admin/question?id=" + encodeURIComponent(id)), q = { ...d.orig, ...(d.edit || {}) };
+      box.innerHTML = `<div class="noalif"><small>${d.edit ? "⚠️ Bu savol avval tahrirlangan" : "Asl holatda"} · Mavzu: ${esc(d.orig.t || "")} · Manba: ${esc(d.orig.src || "—")}</small>
+        <textarea id="qeQ" rows="3">${esc(q.q)}</textarea>
+        <small>Javoblar (har biri yangi qatorda):</small><textarea id="qeO" rows="${q.o.length + 1}">${esc(q.o.join("\n"))}</textarea>
+        <div class="arow"><span style="align-self:center">To'g'ri javob:</span><select id="qeA">${q.o.map((o, k) => `<option value="${k}" ${k === q.a ? "selected" : ""}>${k + 1}) ${esc(o.slice(0, 40))}</option>`).join("")}</select></div>
+        <small>Izoh:</small><textarea id="qeE" rows="3">${esc(q.e || "")}</textarea>
+        <div class="arow"><button class="btn" onclick="Admin.saveQ('${esc(id)}')">Saqlash</button>${d.edit ? `<button class="btn ghost" onclick="Admin.saveQ('${esc(id)}', true)">Aslini tiklash</button>` : ""}</div></div>`;
+      if (scroll) box.scrollIntoView({ block: "start" });
+    } catch (e) { box.innerHTML = `<small>${esc(e.message)}</small>`; }
+  },
+  async saveQ(id, reset) {
+    const body = reset ? { id, reset: true } : { id, q: document.getElementById("qeQ").value, o: document.getElementById("qeO").value.split("\n"), a: +document.getElementById("qeA").value, e: document.getElementById("qeE").value };
+    if (reset && !(await askYes("Savol asl holatiga qaytarilsinmi?"))) return;
+    try { const r = await api("/api/admin/question", body); if (r.error) throw new Error(r.error); say(reset ? "Asl holatiga qaytarildi" : "Saqlandi. Foydalanuvchilar ilovani qayta ochganda ko'rinadi."); this.editQ(id); }
+    catch (e) { say("Xato: " + e.message); }
+  },
   async tickets(f) {
     const box = document.getElementById("aTk"); if (!box) return;
     document.getElementById("tkOpen")?.classList.toggle("on", f === "open"); document.getElementById("tkAll")?.classList.toggle("on", f !== "open");
     try { const rows = await api("/api/admin/tickets?f=" + f);
-      box.innerHTML = rows.length ? rows.map(t => `<div class="urow" id="tk${t.id}"><div><b>${t.kind === "biz" ? "🤝 Taklif" : "📩 Savol"} #${t.id}</b> · <span class="noalif">${esc(t.name || "")}${t.username ? " @" + esc(t.username) : ""}</span> <small>· ${dt(t.at)}</small>
+      box.innerHTML = rows.length ? rows.map(t => `<div class="urow" id="tk${t.id}"><div><b>${t.kind === "biz" ? "🤝 Taklif" : t.kind === "err" ? "⚠️ Xato" : "📩 Savol"} #${t.id}</b> · <span class="noalif">${esc(t.name || "")}${t.username ? " @" + esc(t.username) : ""}</span> <small>· ${dt(t.at)}</small>
           ${t.answered ? `<span class="badge">javob berilgan</span>` : `<span class="badge bad">javobsiz</span>`}</div>
-        ${t.contact ? `<small class="noalif">📞 ${esc(t.contact)}</small>` : ""}<div class="noalif" style="white-space:pre-line;margin:4px 0">${esc(t.text)}</div>
+        ${t.contact && t.kind !== "err" ? `<small class="noalif">📞 ${esc(t.contact)}</small>` : ""}
+        ${t.kind === "err" && t.contact ? `<button class="btn ghost" style="padding:6px 10px;width:auto;margin:4px 0" onclick="Admin.editQ('${esc(t.contact)}', true)">✏️ Savol #${esc(t.contact)} ni tahrirlash</button>` : ""}<div class="noalif" style="white-space:pre-line;margin:4px 0">${esc(t.text)}</div>
         ${t.answered ? `<small class="noalif">↩️ ${esc(t.answer || "")}</small>` : `<div class="arow"><textarea rows="2" placeholder="Javob matni"></textarea><button class="btn" onclick="Admin.reply(${t.id}, this)">Javob</button></div>`}</div>`).join("")
         : "<small>Murojaat yo'q</small>";
     } catch (e) { box.innerHTML = "<small>Yuklanmadi</small>"; }
@@ -1272,7 +1351,7 @@ const Admin = {
   async audit() {
     const box = document.getElementById("aLog"); if (!box) return;
     const names = { gift: "🎁 sovg'a berdi", ungift: "❌ sovg'ani oldi", refund: "↩️ pul qaytardi", price: "💲 narx", paymode: "💳 to'lov rejimi", promo: "📢 kanal aksiyasi",
-      broadcast: "📣 hammaga xabar", reply: "↩️ murojaatga javob", biztext: "🤝 taklif matni", message: "✉️ xabar", ban: "⛔ blokladi", unban: "✅ blokdan chiqardi" };
+      broadcast: "📣 hammaga xabar", reply: "↩️ murojaatga javob", qedit: "✏️ savol tahrirlandi", qreset: "↩️ savol tiklandi", biztext: "🤝 taklif matni", message: "✉️ xabar", ban: "⛔ blokladi", unban: "✅ blokdan chiqardi" };
     try { const rows = await api("/api/admin/audit");
       box.innerHTML = rows.length ? rows.map(r => `<small>${dt(r.at)} · admin ${r.admin}: ${names[r.action] || esc(r.action)}${r.target ? ` → ID ${r.target}` : ""}${r.info ? ` — <span class="noalif">${esc(String(r.info))}</span>` : ""}</small>`).join("<br>") : "<small>Hali amal yo'q</small>";
     } catch (e) { box.innerHTML = "<small>Yuklanmadi</small>"; }
