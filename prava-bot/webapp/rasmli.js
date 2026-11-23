@@ -12,7 +12,7 @@
 
   function car(c, x, y, a) {
     const col = COL[c.c] || c.c || "#888", amb = c.kind === "amb";
-    const body = amb ? "#fafafa" : col, L = amb ? 44 : 38, Wd = 21;
+    const big = c.kind === "bus" || c.kind === "truck", body = amb ? "#fafafa" : col, L = amb ? 44 : big ? 66 : 38, Wd = big ? 25 : 21;
     const blink = side => `<circle cx="${side * (Wd / 2 - 2)}" cy="${-L / 2 + 3}" r="3.2" fill="#ffb300"><animate attributeName="opacity" values="1;1;0;0" dur="0.8s" repeatCount="indefinite"/></circle>
       <circle cx="${side * (Wd / 2 - 2)}" cy="${L / 2 - 3}" r="2.6" fill="#ffb300"><animate attributeName="opacity" values="1;1;0;0" dur="0.8s" repeatCount="indefinite"/></circle>`;
     return `<g transform="translate(${x} ${y}) rotate(${a}) scale(1.25)">
@@ -22,6 +22,7 @@
       <rect x="${-Wd / 2 + 3.5}" y="${-L / 2 + 16}" width="${Wd - 7}" height="${L - 28}" rx="3" fill="rgba(255,255,255,.18)"/>
       <rect x="${-Wd / 2 + 3}" y="${L / 2 - 9}" width="${Wd - 6}" height="5" rx="2" fill="#1d2733"/>
       <circle cx="-6" cy="${-L / 2 + 1}" r="2.4" fill="#fff8c4"/><circle cx="6" cy="${-L / 2 + 1}" r="2.4" fill="#fff8c4"/>
+      ${big ? `<rect x="${-Wd / 2 + 3}" y="${-L / 2 + 18}" width="${Wd - 6}" height="${L - 24}" rx="3" fill="${c.kind === "truck" ? "#8d6e63" : "rgba(255,255,255,.55)"}"/>` : ""}
       ${amb ? `<rect x="-3" y="${-4}" width="6" height="14" fill="#e53935"/><rect x="-7" y="0" width="14" height="6" fill="#e53935"/>
         <rect x="-7" y="${-L / 2 + 16}" width="14" height="4" rx="2" fill="#1e63d6"><animate attributeName="fill" values="#1e63d6;#9ec5ff;#1e63d6" dur="0.5s" repeatCount="indefinite"/></rect>` : ""}
       ${c.go === "left" ? blink(-1) : c.go === "right" ? blink(1) : ""}
@@ -66,20 +67,27 @@
   }
   // to'g'ri yo'l: ikki tomonlama, chap tasma — pastga (N dan), o'ng tasma — yuqoriga (S dan)
   function road(s) {
-    const R = 74, L = CX - R / 2, Rt = CX + R / 2, cols = new Set((s.cars || []).map(c => COL[c.c] || "#888"));
+    const n = s.lanes || 2, R = s.lanes ? n * 32 : 74, L = CX - R / 2, Rt = CX + R / 2, laneX = i => CX - R + (2 * i + 1) * R / n, cols = new Set((s.cars || []).map(c => COL[c.c] || "#888"));
     let o = `<defs>${[...cols].map(c => `<marker id="rh-${c.slice(1)}" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="3.2" markerHeight="3.2" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10z" fill="${c}"/></marker>`).join("")}</defs>`;
     o += `<rect width="${W}" height="${H}" fill="#7cb342"/><rect x="${CX - R - 10}" y="0" width="${2 * R + 20}" height="${H}" fill="#cfd3d6"/><rect x="${CX - R}" y="0" width="${2 * R}" height="${H}" fill="#5b6168"/>`;
-    o += `<line x1="${CX}" y1="0" x2="${CX}" y2="${H}" stroke="#fff" stroke-width="2.5" ${s.solid ? "" : `stroke-dasharray="14 10"`}/>`;
+    if (s.oneway) for (let i = 1; i < n; i++) o += `<line x1="${CX - R + i * 2 * R / n}" y1="0" x2="${CX - R + i * 2 * R / n}" y2="${H}" stroke="#fff" stroke-width="2.5" stroke-dasharray="14 10"/>`;
+    else o += `<line x1="${CX}" y1="0" x2="${CX}" y2="${H}" stroke="#fff" stroke-width="2.5" ${s.solid ? "" : `stroke-dasharray="14 10"`}/>`;
+    if (s.stop) o += `<rect x="${CX + R + 12}" y="${s.stop - 34}" width="30" height="68" rx="4" fill="#90a4ae" stroke="#546e7a"/><rect x="${CX + R + 16}" y="${s.stop - 28}" width="22" height="56" fill="#cfd8dc"/>
+      <line x1="${CX + R - 2}" y1="${s.stop - 44}" x2="${CX + R - 2}" y2="${s.stop + 44}" stroke="#f2c200" stroke-width="4" stroke-dasharray="8 6"/>`;
+    if (s.rail) { const y = s.rail; o += `<rect x="0" y="${y - 16}" width="${W}" height="32" fill="#8d8478"/>`;
+      for (let x = 4; x < W; x += 12) o += `<rect x="${x}" y="${y - 14}" width="6" height="28" fill="#6d4c41"/>`;
+      o += `<line x1="0" y1="${y - 7}" x2="${W}" y2="${y - 7}" stroke="#cfd8dc" stroke-width="3"/><line x1="0" y1="${y + 7}" x2="${W}" y2="${y + 7}" stroke="#cfd8dc" stroke-width="3"/>`;
+      o += `<rect x="${CX - R}" y="${y - 16}" width="${2 * R}" height="32" fill="#6b7076"/><line x1="${CX - R}" y1="${y - 7}" x2="${CX + R}" y2="${y - 7}" stroke="#cfd8dc" stroke-width="3"/><line x1="${CX - R}" y1="${y + 7}" x2="${CX + R}" y2="${y + 7}" stroke="#cfd8dc" stroke-width="3"/>`; }
     if (s.zebra) for (let x = CX - R + 5; x < CX + R - 5; x += 14) o += `<rect x="${x}" y="${CY - 22}" width="8" height="44" fill="#f4f4f4"/>`;
     if (s.peds) for (const [x, y] of (s.peds === "R" ? [[CX + 16, CY - 6], [CX + 38, CY + 6]] : [[CX - 34, CY - 6], [CX - 14, CY + 6]])) o += `<g transform="translate(${x} ${y}) scale(1.6)"><circle r="6" fill="#ffd54f" stroke="#333"/><circle r="3" cy="-1" fill="#5d4037"/></g>`;
     if (s.obstacle) { const x = s.obstacle === "N" ? L : Rt; for (const [dx, dy, r] of [[-8, 0, 9], [6, -6, 8], [4, 9, 7], [-3, -12, 6]]) o += `<circle cx="${x + dx * 1.4}" cy="${CY + dy * 1.4}" r="${r * 1.4}" fill="#8d8d8d" stroke="#555"/>`; }
     for (const c of s.cars || []) {
-      const up = c.from === "S", x = up ? Rt : L, y = c.y != null ? c.y : (up ? H - 50 : 50), col = COL[c.c] || "#888";
+      const up = c.from === "S", x = c.lane != null ? laneX(c.lane) : c.x != null ? c.x : up ? Rt : L, y = c.y != null ? c.y : (up ? H - 50 : 50), col = COL[c.c] || "#888";
       if (c.go === "around") { const ox = up ? L : Rt; o += `<path d="M${x} ${y + (up ? -26 : 26)} C${x} ${CY + (up ? 40 : -40)} ${ox} ${CY + (up ? 40 : -40)} ${ox} ${CY} S${x} ${CY + (up ? -50 : 50)} ${x} ${CY + (up ? -80 : 80)}" fill="none" stroke="${col}" stroke-width="5" opacity=".55" marker-end="url(#rh-${col.slice(1)})"/>`; }
       else if (c.go !== "stop") o += `<line x1="${x}" y1="${y + (up ? -26 : 26)}" x2="${x}" y2="${up ? Math.max(20, y - 110) : Math.min(H - 20, y + 110)}" stroke="${col}" stroke-width="5" opacity=".55" marker-end="url(#rh-${col.slice(1)})"/>`;
       o += car(c, x, y, up ? 0 : 180);
     }
-    for (const [pos, code] of Object.entries(s.signs || {})) { const x = pos === "R" ? CX + R + 26 : CX - R - 26, y = pos === "R" ? H - 120 : 120; o += `<line x1="${x}" y1="${y}" x2="${x}" y2="${y + 20}" stroke="#555" stroke-width="2"/>` + sign(code, x, y, 36); }
+    for (const [pos, code] of Object.entries(s.signs || {})) { const x = pos === "R" ? CX + R + 26 : CX - R - 26, y = s.signY || (pos === "R" ? H - 120 : 120); o += `<line x1="${x}" y1="${y}" x2="${x}" y2="${y + 20}" stroke="#555" stroke-width="2"/>` + sign(code, x, y, 36); }
     return `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" class="pic">${o}</svg>`;
   }
   function signs(list, lab) {
