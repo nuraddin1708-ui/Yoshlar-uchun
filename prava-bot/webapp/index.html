@@ -229,6 +229,22 @@
   .srow { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 8px 0; } .srow + .srow { border-top: 1px solid var(--border); }
   .srow .sn { font-weight: 700; font-size: 14px; } .srow .sp { font-weight: 800; } .srow small { grid-column: 1 / -1; color: var(--muted); font-size: 12px; }
   .sbar { grid-column: 1 / -1; height: 7px; border-radius: 4px; background: var(--border); overflow: hidden; } .sbar i { display: block; height: 100%; border-radius: 4px; }
+  #feed { position: fixed; inset: 0; z-index: 7; background: #0b0f17; display: none; color: #fff; }
+  .fhead { position: absolute; top: 0; left: 0; right: 0; z-index: 2; display: flex; align-items: center; gap: 10px; padding: 12px 14px; background: linear-gradient(#0b0f17, transparent); }
+  .fhead b { font-size: 20px; } .fhead span { font-size: 12px; background: rgba(255,255,255,.14); padding: 4px 10px; border-radius: 99px; }
+  .fhead button { margin-left: auto; background: rgba(255,255,255,.14); color: #fff; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; }
+  .fscroll { height: 100%; overflow-y: auto; scroll-snap-type: y mandatory; -webkit-overflow-scrolling: touch; }
+  .fcard { position: relative; height: 100%; scroll-snap-align: start; scroll-snap-stop: always; display: flex; flex-direction: column; padding: 58px 64px 16px 14px; box-sizing: border-box; }
+  .fanim { flex: 0 0 auto; max-height: 42%; overflow: hidden; border-radius: 16px; display: flex; justify-content: center; } .fanim svg { width: 100%; height: auto; max-height: 100%; }
+  .fvz { padding: 30px 0; } .fbody { flex: 1; overflow-y: auto; padding-top: 10px; } .fbody h2 { color: #fff; font-size: 17px; margin: 6px 0 10px; } .fbody p { color: #cbd5e1; }
+  .ftag { font-size: 12px; color: #facc15; font-weight: 800; letter-spacing: .4px; text-transform: uppercase; }
+  .fopts { display: flex; flex-direction: column; gap: 7px; } .fopts button { display: flex; gap: 10px; align-items: center; text-align: left; padding: 11px 12px; border-radius: 12px; background: rgba(255,255,255,.1); color: #fff; font-size: 14.5px; }
+  .fopts button b { width: 24px; height: 24px; border-radius: 7px; background: rgba(255,255,255,.18); display: grid; place-items: center; font-size: 12px; flex: none; }
+  .fopts button.good { background: #16a34a; } .fopts button.bad { background: #dc2626; } .fopts button.dim { opacity: .45; }
+  .fexp .explain { background: rgba(255,255,255,.08); color: #e2e8f0; } .fexp .quote { color: #cbd5e1; }
+  .fside { position: absolute; right: 10px; bottom: 90px; display: flex; flex-direction: column; gap: 14px; }
+  .fside button { width: 46px; height: 46px; border-radius: 50%; background: rgba(255,255,255,.14); color: #fff; display: grid; place-items: center; } .fside button .i { width: 22px; height: 22px; }
+  .fside button.on { background: #e11d48; } .lockc .fbody { display: flex; flex-direction: column; align-items: center; justify-content: center; }
   .tgrid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin: 12px 0; }
   .tk { background: var(--card); color: var(--text); box-shadow: var(--shadow); border-radius: 12px; padding: 10px 0 8px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
   .tk b { font-size: 18px; } .tk small { font-size: 11px; color: var(--muted); } .tk small .i { width: 14px; height: 14px; color: #f5b800; }
@@ -246,6 +262,7 @@
 <body>
 <div class="wrap" id="app"></div>
 <nav id="nav"><div class="in"></div></nav>
+<div id="feed"></div>
 
 <div id="vz">
   <canvas id="vzcv"></canvas>
@@ -330,8 +347,9 @@ const toast = m => tg && tg.showAlert ? tg.showAlert(m) : alert(m);
 
 const Nav = {
   tab: "learn",
-  tabs: [["learn", "book-open", "Darslar"], ["practice", "target", "Mashq"], ["rating", "trophy", "Reyting"], ["profile", "user", "Profil"]],
+  tabs: [["learn", "book-open", "Darslar"], ["practice", "target", "Mashq"], ["video", "clapperboard", "Video"], ["rating", "trophy", "Reyting"], ["profile", "user", "Profil"]],
   go(t) {
+    if (t === "video") return Feed.open();
     this.tab = t; scrollTo(0, 0); ({ learn: () => Learn.show(), practice: practiceView, rating: () => Rating.show(), profile: profileView })[t]();
     // imtihon/avtodromdan keyin ⚡ va 🔥 yangilansin
     api("/api/game").then(g => { const ch = JSON.stringify([ME.xp, ME.streak, ME.today]); ME = { ...ME, ...g };
@@ -492,6 +510,7 @@ function profileView() {
     <div class="stats g3"><div class="stat"><b class="zap">${g.xp || 0}</b>jami XP</div><div class="stat"><b class="fire">${g.streak || 0}</b>kun ketma-ket</div><div class="stat"><b>${passed}/${total}</b>dars o'tildi</div>
       <div class="stat"><b>${ME.best_test || 0}/20</b>imtihon</div><div class="stat"><b>${ME.best_drive ? ME.best_drive + " s" : "—"}</b>avtodrom</div><div class="stat"><b>${g.week_xp || 0}</b>XP bu hafta</div></div>
     ${Stats.card()}
+    <button class="tile" onclick="Cert.show()">${ib("award", "#f59e0b")}<div><b>Tayyorgarlik sertifikati</b><span>${Stats.ready().pct >= 80 ? "Tayyor! Oling va do'stlaringizga ulashing" : "Tayyorgarlik 80% ga yetganda ochiladi"}</span></div></button>
     ${promoCard()}
     ${ME.paymode === "optional" ? `<div class="card"><h3>${ic("heart")} Loyihani qo'llab-quvvatlash</h3><p>Barcha bo'limlar bepul. Loyiha yoqqan bo'lsa, xohishingizga ko'ra yordam bering.</p>
         <button class="btn ghost" onclick="buy()">Qo'llab-quvvatlash (${ME.price} Stars)</button></div>`
@@ -509,7 +528,7 @@ function profileView() {
       <button onclick="Voice.say('Salom! Men sizga yol qoidalarini organishda yordam beraman.')">▶ Sinab ko'rish</button></div></div>
     <button class="tile" onclick="Mist.show()">${ib("notebook-pen", "#e11d48")}<div><b>Xatolar daftari</b><span>${Mist.ids.length} ta savol · avtodrom xatolari</span></div></button>
     <div class="card"><h3>${ic("languages")} Alifbo</h3><p>Savollar qaysi yozuvda ko'rsatilsin?</p>
-      <div class="alif" style="margin-top:8px"><button onclick="Alif.set('yangi')" data-a="yangi">Ö ö Ş ş Ç ç Ğ ğ</button><button onclick="Alif.set('eski')" data-a="eski">O' o' Sh sh Ch ch G' g'</button></div></div>
+      <div class="alif" style="margin-top:8px"><button onclick="Alif.set('yangi')" data-a="yangi">Ö ö Ş ş Ç ç Ğ ğ</button><button onclick="Alif.set('eski')" data-a="eski">O' o' Sh sh Ch ch G' g'</button><button onclick="Alif.set('kirill')" data-a="kirill">Кирилл</button></div></div>
     ${ME.admin ? `<button class="tile" onclick="Admin.open()">${ib("settings", "#475569")}<div><b>Admin panel</b><span>Statistika, foydalanuvchilar, narx, xabar yuborish</span></div></button>` : ""}
     <button class="tile" onclick="Contact.show('q')">${ib("message-circle", "#2563eb")}<div><b>Savol yuborish</b><span>Adminlarga yozing — javob botga keladi</span></div></button>
     <button class="tile" onclick="Contact.show('biz')">${ib("hand-heart", "#f59e0b")}<div><b>Hamkorlik va reklama</b><span>Avtomaktablar, reklama, homiylik — tijorat taklifi</span></div></button>
@@ -661,6 +680,100 @@ const Invite = {
   copy() { const l = ME.ref_link; if (!l) return; (navigator.clipboard ? navigator.clipboard.writeText(l) : Promise.reject()).then(() => toast("Havola nusxalandi"), () => toast(l)); },
 };
 
+// ================= VIDEO LENTA (Reels uslubida: animatsiya + savol + izoh) =================
+const Feed = {
+  items: [], built: false, FREE: 5,
+  build() {
+    const by = {};
+    QS.forEach(q => { const id = window.RULE_ANIM_ID && RULE_ANIM_ID(q.src, q.t); if (id) (by[id] ||= []).push(q); });
+    const pools = Object.values(by).map(a => shuffle(a).slice(0, 4)), out = [];
+    for (let r = 0; r < 4; r++) shuffle(pools).forEach(p => p[r] && out.push({ type: "q", q: p[r] }));
+    const vz = window.Vz && Vz.list ? Vz.list() : [];
+    vz.forEach((v, k) => out.splice(Math.min(out.length, 2 + k * 4), 0, { type: "vz", v }));
+    this.items = out.slice(0, 48); this.built = true;
+  },
+  open() {
+    if (!this.built) this.build();
+    const el = document.getElementById("feed"), n = this.items.length;
+    el.innerHTML = `<div class="fhead"><b>Video</b><span>${ME.paid ? `${n} ta video` : `${this.FREE} ta video bepul`}</span><button onclick="Feed.close()">${ic("x")}</button></div>
+      <div class="fscroll" id="fscroll">${this.items.map((it, k) => this.card(it, k)).join("")}</div>`;
+    el.style.display = "block"; document.body.style.overflow = "hidden";
+    const io = new IntersectionObserver(es => es.forEach(e => {
+      const c = e.target, k = +c.dataset.k, box = c.querySelector(".fanim");
+      if (e.isIntersecting) { if (box && !box.innerHTML) box.innerHTML = this.anim(k); }
+      else if (box && Math.abs(k - this.cur) > 2) box.innerHTML = "";
+      if (e.isIntersecting && e.intersectionRatio > 0.6) this.cur = k;
+    }), { root: document.getElementById("fscroll"), threshold: [0, 0.6] });
+    el.querySelectorAll(".fcard").forEach(c => io.observe(c)); this.io = io; this.cur = 0;
+  },
+  close() { const el = document.getElementById("feed"); this.io && this.io.disconnect(); el.style.display = "none"; el.innerHTML = ""; document.body.style.overflow = ""; Voice.stop(); },
+  locked(k) { return !ME.paid && k >= this.FREE; },
+  anim(k) { const it = this.items[k]; if (this.locked(k)) return ""; return it.type === "q" ? (RULE_ANIM(it.q.src, it.q.t) || "") : `<div class="fvz">${ib("clapperboard", "#dc2626", "xl")}</div>`; },
+  card(it, k) {
+    if (this.locked(k)) return k === this.FREE ? `<section class="fcard lockc" data-k="${k}"><div class="fanim"></div><div class="fbody" style="text-align:center">${ib("lock", "#f59e0b", "xl")}
+      <h2>Bepul videolar shu yerda tugadi</h2><p>Yana ${this.items.length - this.FREE} ta video to'liq versiyada.</p><button class="btn" onclick="Feed.close();buy()">To'liq versiyani ochish</button></div></section>` : "";
+    if (it.type === "vz") return `<section class="fcard" data-k="${k}"><div class="fanim"></div><div class="fbody"><span class="ftag">3D vaziyat · YHQ ${esc(it.v.band)}</span>
+      <h2>${esc(it.v.title)}</h2><p>${esc(it.v.q)}</p><button class="btn" onclick="Feed.close();Vz.play(${it.v.i})">${ic("play")} 3D'da ko'rish va javob berish</button></div></section>`;
+    const q = it.q, liked = Feed.likes.has(String(q.id));
+    return `<section class="fcard" data-k="${k}"><div class="fanim"></div><div class="fbody"><span class="ftag">${esc(q.t)}</span>
+      <h2>${esc(q.q)} <button class="listen" onclick="Feed.read(${k})">${ic("volume-2")}</button></h2>
+      <div class="fopts">${q.o.map((t, j) => `<button onclick="Feed.answer(${k}, ${j}, this)"><b>${j + 1}</b>${esc(t)}</button>`).join("")}</div><div class="fexp"></div></div>
+      <div class="fside"><button class="${liked ? "on" : ""}" onclick="Feed.like('${q.id}', this)">${ic("heart")}</button><button onclick="Feed.save('${q.id}', this)">${ic("book-marked")}</button><button onclick="Invite.share()">${ic("share-2")}</button></div></section>`;
+  },
+  answer(k, j, btn) {
+    const q = this.items[k].q, box = btn.parentElement; if (box.dataset.done) return; box.dataset.done = 1;
+    [...box.children].forEach((b, i) => b.classList.add(i === q.a ? "good" : i === j ? "bad" : "dim"));
+    Stats.add(q, j === q.a); if (j === q.a) Mist.remove(q.id); else Mist.add(q.id);
+    box.nextElementSibling.innerHTML = `<div class="explain">${ic("lightbulb", "gold")} ${esc(q.e || "")}${q.iq ? `<div class="quote">${ic("scroll-text")} YHQ: «${esc(q.iq)}»</div>` : ""}</div>`;
+    Voice.say(j === q.a ? `To'g'ri! ${q.e || ""}` : `Noto'g'ri. To'g'ri javob: ${q.o[q.a]}. ${q.e || ""}`);
+  },
+  read(k) { const q = this.items[k].q; Voice.say(`${q.q}. ` + q.o.map((t, j) => `${j + 1}: ${t}.`).join(" ")); },
+  likes: new Set((lsGet("likes") || "").split(",").filter(Boolean)),
+  like(id, b) { id = String(id); this.likes.has(id) ? this.likes.delete(id) : this.likes.add(id); b.classList.toggle("on", this.likes.has(id)); lsSet("likes", [...this.likes].join(",")); },
+  save(id, b) { Mist.add(id); b.classList.add("on"); toast("Xatolar daftariga saqlandi — keyinroq takrorlang."); },
+};
+
+// ================= SERTIFIKAT (tayyorgarlik 80% dan oshganda) =================
+const Cert = {
+  show() {
+    const R = Stats.ready();
+    if (R.pct < 80) {
+      app.innerHTML = `<h1>Tayyorgarlik sertifikati</h1><div class="card goal">${Stats.ring(R.pct, 88)}<div><h3>Sertifikat 80% da ochiladi</h3><p>Hozir: ${R.pct}%. Keyingi qadam: <b>${R.next}</b></p></div></div>
+        <p>Darslar, biletlar, javoblar aniqligi va avtodrom bo'yicha tayyorgarligingiz 80% ga yetsa — ismingiz yozilgan sertifikat rasmini olasiz va do'stlaringizga ulashasiz.</p>
+        <button class="btn ghost" onclick="home()">Orqaga</button>`; return;
+    }
+    app.innerHTML = `<h1>Tayyorgarlik sertifikati</h1><p>Rasmni bosib turing — telefonga saqlanadi.</p><img id="certImg" style="width:100%;border-radius:14px;box-shadow:var(--shadow)">
+      <button class="btn" onclick="Cert.share()">${ic("share-2")} Ulashish</button><button class="btn ghost" onclick="home()">Orqaga</button>`;
+    this.draw(R).then(u => { const im = document.getElementById("certImg"); if (im) im.src = u; });
+  },
+  async draw(R) {
+    const W = 1080, H = 1350, c = document.createElement("canvas"); c.width = W; c.height = H; const g = c.getContext("2d"), T = t => Alif.out(t);
+    const gr = g.createLinearGradient(0, 0, W, H); gr.addColorStop(0, "#0f2a6b"); gr.addColorStop(1, "#1d4ed8"); g.fillStyle = gr; g.fillRect(0, 0, W, H);
+    g.strokeStyle = "#facc15"; g.lineWidth = 14; g.strokeRect(40, 40, W - 80, H - 80); g.lineWidth = 3; g.strokeRect(64, 64, W - 128, H - 128);
+    const logo = await new Promise(r => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = "logo.svg"; });
+    if (logo) g.drawImage(logo, W / 2 - 90, 120, 180, 180);
+    const txt = (s, y, size, col = "#fff", w = 800) => { g.fillStyle = col; g.font = `${w} ${size}px system-ui, sans-serif`; g.textAlign = "center"; g.fillText(T(s), W / 2, y); };
+    txt("TAYYORGARLIK SERTIFIKATI", 380, 58, "#facc15", 900);
+    txt("Yo'l harakati qoidalari bo'yicha imtihonga", 450, 36, "#dbeafe", 600);
+    g.fillStyle = "#fff"; g.font = "900 84px system-ui, sans-serif"; g.textAlign = "center"; g.fillText(String(ME.name || "Foydalanuvchi").slice(0, 22), W / 2, 590);
+    txt("tayyorgarlik darajasi", 660, 36, "#dbeafe", 600);
+    txt(`${R.pct}%`, 820, 170, "#facc15", 900);
+    const passed = Object.values(G().progress || {}).filter(p => p[2]).length, tk = Object.values(Tickets.res).filter(r => r[1]).length, [o, n] = Stats.total();
+    txt(`${passed} ta dars · ${tk} ta bilet · ${n ? Math.round(o / n * 100) : 0}% aniqlik${ME.best_drive ? " · avtodrom ✓" : ""}`, 920, 38);
+    txt(new Date().toLocaleDateString("uz-UZ", { day: "2-digit", month: "2-digit", year: "numeric" }), 1010, 34, "#bfdbfe", 600);
+    txt("Yo'l qoidasi | Biz bilan osonroq", 1150, 40, "#fff", 800);
+    if (ME.bot) txt("t.me/" + ME.bot, 1205, 32, "#facc15", 700);
+    txt("O'quv natijasi — rasmiy hujjat emas", 1265, 26, "#93c5fd", 500);
+    this.canvas = c; return c.toDataURL("image/png");
+  },
+  async share() {
+    try { const b = await new Promise(r => this.canvas.toBlob(r, "image/png")), f = new File([b], "sertifikat.png", { type: "image/png" });
+      if (navigator.canShare && navigator.canShare({ files: [f] })) return await navigator.share({ files: [f], text: "Prava imtihoniga tayyorman! 🚗" });
+    } catch (e) {}
+    Invite.share();
+  },
+};
+
 // ================= MUROJAAT: savol va tijorat taklifi =================
 const Contact = {
   async show(kind) {
@@ -757,7 +870,7 @@ const Voice = {
     t = String(t).replace(/<[^>]+>/g, " ").replace(/[\u{1F000}-\u{1FFFF}☀-➿️→←↑↓✓✔✕×»«"“”]/gu, " ")
       .replace(/km\/soat/g, "kilometr soat").replace(/\bYHQ\b/g, "Yo'l harakati qoidalari").replace(/\bYTH\b/g, "Yo'l transport hodisasi")
       .replace(/(\d)\s?m\b/g, "$1 metr").replace(/−/g, "minus ");
-    t = Alif.conv(UZN(t));
+    t = Alif.yangi(UZN(t));
     if (this.v && /^uz/i.test(this.v.lang)) return t;
     return t.replace(/[ʻ‘’'`]/g, "").replace(/x/g, "h").replace(/X/g, "H").replace(/q/g, "k").replace(/Q/g, "K").replace(/ğ/g, "g").replace(/Ğ/g, "G")
       .replace(/j/g, "c").replace(/J/g, "C");
@@ -1195,18 +1308,40 @@ const Admin = {
 // Matn bazada amaldagi alifboda saqlanadi; "yangi" tanlansa, ekrandagi barcha matn shu zahoti almashtiriladi.
 const Alif = {
   mode: (() => { try { return localStorage.getItem("alif") || "yangi"; } catch (e) { return "yangi"; } })(),
-  conv(t) {
+  // lotin (amaldagi yoki yangi) → kirill; qisqartmalar, @username, havolalar o'zgarmaydi
+  kir(t) {
+    const M = { a: "а", b: "б", d: "д", f: "ф", g: "г", h: "ҳ", i: "и", j: "ж", k: "к", l: "л", m: "м", n: "н", o: "о", p: "п", q: "қ", r: "р", s: "с", t: "т",
+      u: "у", v: "в", x: "х", y: "й", z: "з", ö: "ў", ğ: "ғ", ş: "ш", ç: "ч", c: "к", w: "в" };
+    const V = "aeiouöAEIOUÖ";
+    return t.replace(/(@\w+|https?:\S+|t\.me\S*|\b[A-Z0-9]{2,4}\b|\b(?:Stars|Telegram|Premium|XP|STOP|START|FINISH)\b)|([A-Za-zÖöĞğŞşÇç][A-Za-zÖöĞğŞşÇçʻ‘’'`]*)/g, (all, keep, w) => {
+      if (keep) return keep;
+      let s = w.toLowerCase().replace(/o[ʻ‘’'`]/g, "ö").replace(/g[ʻ‘’'`]/g, "ğ").replace(/sh/g, "ş").replace(/ch/g, "ç"), r = "";
+      for (let i = 0; i < s.length; i++) {
+        const ch = s[i], nx = s[i + 1], pv = s[i - 1];
+        if (ch === "y" && nx && "oaue".includes(nx)) { r += { o: "ё", a: "я", u: "ю", e: "е" }[nx]; i++; continue; }
+        if (ch === "e") { r += (i === 0 || (pv && V.includes(pv))) ? "э" : "е"; continue; }
+        if ("ʻ‘’'`".includes(ch)) { r += "ъ"; continue; }
+        r += M[ch] || ch;
+      }
+      if (w.length > 1 && w === w.toUpperCase()) return r.toUpperCase();
+      return w[0] === w[0].toUpperCase() && w[0] !== w[0].toLowerCase() ? r[0].toUpperCase() + r.slice(1) : r;
+    });
+  },
+  yangi(t) {
     return t.replace(/O[ʻ‘’']/g, "Ö").replace(/o[ʻ‘’']/g, "ö").replace(/G[ʻ‘’']/g, "Ğ").replace(/g[ʻ‘’']/g, "ğ")
       .replace(/SH/g, "Ş").replace(/S[hH]/g, "Ş").replace(/sh/g, "ş").replace(/CH/g, "Ç").replace(/C[hH]/g, "Ç").replace(/ch/g, "ç");
   },
+  conv(t) { return this.mode === "kirill" ? this.kir(t) : this.yangi(t); },
+  out(t) { return this.mode === "eski" ? t : this.conv(t); },
   skip(n) { for (let e = n.parentElement; e; e = e.parentElement) if (e.classList?.contains("noalif") || e.tagName === "SCRIPT" || e.tagName === "STYLE" || e.closest?.(".alif")) return true; return false; },
   walk(root) {
-    if (this.mode !== "yangi" || !root) return;
+    if (this.mode === "eski" || !root) return;
     if (root.nodeType === 3) { if (!this.skip(root)) { const v = this.conv(root.nodeValue); if (v !== root.nodeValue) root.nodeValue = v; } return; }
     const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); let n;
     while ((n = w.nextNode())) { if (this.skip(n)) continue; const v = this.conv(n.nodeValue); if (v !== n.nodeValue) n.nodeValue = v; }
   },
-  set(m) { this.mode = m; try { localStorage.setItem("alif", m); } catch (e) {} this.mark(); if (m === "yangi") this.walk(document.body); else if (ME) home(); },
+  set(m) { const was = this.mode; this.mode = m; try { localStorage.setItem("alif", m); } catch (e) {} this.mark();
+    if (was === "eski" && m === "yangi") this.walk(document.body); else if (ME) home(); },
   mark() { document.querySelectorAll(".alif button").forEach(b => b.classList.toggle("on", b.dataset.a === this.mode)); },
 };
 new MutationObserver(ms => { for (const m of ms) { if (m.type === "characterData") Alif.walk(m.target); else m.addedNodes.forEach(n => Alif.walk(n)); } Alif.mark(); })

@@ -135,11 +135,13 @@
     [53, 57, "qayta"], [58, 63, "chapga"], [64, 76, "qayta"], [77, 81, "tezlik"], [82, 87, "quvib"], [88, 95, "toxtash"], [96, 97, "svetofor"],
     [98, 103, "svetofor"], [104, 104, "asosiy"], [105, 106, "ongdan"], [107, 107, "chapga"], [108, 108, "asosiy"], [109, 115, "piyoda"],
     [116, 120, "temiryol"], [123, 127, "turar"], [128, 130, "tik"], [134, 141, "chiroq"], [142, 145, "shatak"]];
-  window.RULE_ANIM = (src, topic) => {
+  const animId = (src, topic) => {
     const m = /^(\d+)/.exec(src || ""); let id = null;
     if (m && !/ilova/.test(src)) { const b = +m[1]; for (const [a, z, s] of RANGES) if (b >= a && b <= z) { id = s; break; } }
     if (!id && /aylanma/i.test(topic || "")) id = "aylanma";
-    return id && S[id] ? S[id]() : null;
+    return id && S[id] ? id : null;
   };
+  window.RULE_ANIM_ID = animId;
+  window.RULE_ANIM = (src, topic) => { const id = animId(src, topic); return id ? S[id]() : null; };
   window.RULE_ANIM_LIST = () => Object.keys(S); window.RULE_ANIM_BY_ID = id => S[id] && S[id]();
 })();

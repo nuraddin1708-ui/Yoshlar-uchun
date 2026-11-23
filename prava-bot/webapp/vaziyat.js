@@ -364,4 +364,5 @@ const Vz = {
     this.r.render(this.scene, this.cam);
   },
 };
+Vz.list = () => SC.map((s, i) => ({ i, title: s.title, band: s.band, q: s.q, free: i < FREE }));
 window.Vz = Vz;
