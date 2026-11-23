@@ -39,11 +39,14 @@ export class Store extends DurableObject {
       id INTEGER PRIMARY KEY, name TEXT, paid INTEGER DEFAULT 0, paid_at INTEGER,
       charge_id TEXT, best_test INTEGER DEFAULT 0, best_drive INTEGER)`);
     // yangi ustunlar (eski bazaga ham qo'shiladi)
-    for (const col of ["created_at INTEGER", "last_seen INTEGER", "paid_amount INTEGER", "username TEXT", "gift INTEGER DEFAULT 0", "blocked INTEGER DEFAULT 0", "banned INTEGER DEFAULT 0", "promo INTEGER DEFAULT 0", "xp INTEGER DEFAULT 0", "week INTEGER DEFAULT 0", "week_xp INTEGER DEFAULT 0", "day INTEGER DEFAULT 0", "day_xp INTEGER DEFAULT 0", "streak INTEGER DEFAULT 0", "last_day INTEGER DEFAULT 0", "remind INTEGER DEFAULT 1", "exam_date TEXT", "ref_by INTEGER", "refs INTEGER DEFAULT 0", "prem_until INTEGER DEFAULT 0", "consent_at INTEGER", "reminded INTEGER DEFAULT 0"])
+    for (const col of ["created_at INTEGER", "last_seen INTEGER", "paid_amount INTEGER", "username TEXT", "gift INTEGER DEFAULT 0", "blocked INTEGER DEFAULT 0", "banned INTEGER DEFAULT 0", "promo INTEGER DEFAULT 0", "xp INTEGER DEFAULT 0", "week INTEGER DEFAULT 0", "week_xp INTEGER DEFAULT 0", "day INTEGER DEFAULT 0", "day_xp INTEGER DEFAULT 0", "streak INTEGER DEFAULT 0", "last_day INTEGER DEFAULT 0", "remind INTEGER DEFAULT 1", "exam_date TEXT", "ref_by INTEGER", "refs INTEGER DEFAULT 0", "prem_until INTEGER DEFAULT 0", "consent_at INTEGER", "reminded INTEGER DEFAULT 0", "pending TEXT"])
       try { this.sql.exec(`ALTER TABLE users ADD COLUMN ${col}`); } catch (e) { /* allaqachon bor */ }
     this.sql.exec(`CREATE TABLE IF NOT EXISTS payments (charge_id TEXT PRIMARY KEY, user_id INTEGER, amount INTEGER, at INTEGER, refunded INTEGER DEFAULT 0)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS settings (k TEXT PRIMARY KEY, v TEXT)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS progress (user_id INTEGER, key TEXT, best INTEGER, total INTEGER, passed INTEGER DEFAULT 0, at INTEGER, PRIMARY KEY (user_id, key))`);
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS tickets (id INTEGER PRIMARY KEY, user_id INTEGER, name TEXT, username TEXT, kind TEXT, text TEXT, contact TEXT,
+      at INTEGER, answered INTEGER DEFAULT 0, answer TEXT, answered_at INTEGER)`);
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS ticket_msgs (chat_id INTEGER, message_id INTEGER, ticket_id INTEGER, PRIMARY KEY (chat_id, message_id))`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS audit (id INTEGER PRIMARY KEY, at INTEGER, admin INTEGER, action TEXT, target INTEGER, info TEXT)`);
     this.hits = new Map();             // so'rovlar chastotasi (xotirada; Durable Object bitta nusxa bo'lgani uchun ishonchli)
     this.sql.exec(`CREATE TABLE IF NOT EXISTS broadcast (id INTEGER PRIMARY KEY, text TEXT, cursor INTEGER DEFAULT 0, sent INTEGER DEFAULT 0, failed INTEGER DEFAULT 0, total INTEGER, started INTEGER, done INTEGER DEFAULT 0)`);
@@ -107,6 +110,7 @@ export class Store extends DurableObject {
       banned: one("SELECT COUNT(*) n FROM users WHERE banned = 1").n,
       promoUsed: one("SELECT COUNT(*) n FROM users WHERE promo = 1").n,
       price: this.getSetting("price"),
+      openTickets: one("SELECT COUNT(*) n FROM tickets WHERE answered = 0").n,
       broadcast: this.sql.exec("SELECT id, sent, failed, total, done, started FROM broadcast ORDER BY id DESC LIMIT 1").toArray()[0] || null,
     };
   }
@@ -127,6 +131,20 @@ export class Store extends DurableObject {
     else this.sql.exec("UPDATE users SET paid = 0, gift = 0 WHERE id = ?", id);
     return this.sql.exec("SELECT id, paid, gift FROM users WHERE id = ?", id).toArray()[0];
   }
+  // --- murojaatlar: savollar va tijorat takliflari ---
+  addTicket(uid, name, username, kind, text, contact = "") {
+    this.sql.exec("INSERT INTO tickets (user_id, name, username, kind, text, contact, at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      uid, String(name || "").slice(0, 64), String(username || "").slice(0, 64), kind, String(text).slice(0, 3000), String(contact || "").slice(0, 200), now());
+    return this.sql.exec("SELECT last_insert_rowid() id").toArray()[0].id;
+  }
+  linkMsg(chat, msg, tid) { this.sql.exec("INSERT OR REPLACE INTO ticket_msgs (chat_id, message_id, ticket_id) VALUES (?, ?, ?)", chat, msg, tid); }
+  ticketByMsg(chat, msg) { const r = this.sql.exec("SELECT ticket_id FROM ticket_msgs WHERE chat_id = ? AND message_id = ?", chat, msg).toArray()[0]; return r ? this.ticket(r.ticket_id) : null; }
+  ticket(id) { return this.sql.exec("SELECT * FROM tickets WHERE id = ?", id).toArray()[0] || null; }
+  answerTicket(id, answer) { this.sql.exec("UPDATE tickets SET answered = 1, answer = ?, answered_at = ? WHERE id = ?", String(answer).slice(0, 3000), now(), id); return this.ticket(id); }
+  tickets(filter) { return this.sql.exec(`SELECT * FROM tickets ${filter === "open" ? "WHERE answered = 0" : ""} ORDER BY id DESC LIMIT 40`).toArray(); }
+  setPending(id, v) { this.getUser(id); this.sql.exec("UPDATE users SET pending = ? WHERE id = ?", v, id); }
+  takePending(id) { const r = this.sql.exec("SELECT pending FROM users WHERE id = ?", id).toArray()[0]; if (r && r.pending) this.sql.exec("UPDATE users SET pending = NULL WHERE id = ?", id); return r ? r.pending : null; }
+  userCount() { return this.sql.exec("SELECT COUNT(*) n FROM users").toArray()[0].n; }
   // --- sozlamalar, rozilik, profilni o'chirish ---
   setPrefs(id, p) {
     this.getUser(id);
@@ -315,6 +333,31 @@ async function tryPromo(env, uid) {
   if (r.full) return { ok: false, msg: "Afsuski, joylar tugadi." };
   return { ok: true, msg: r.paid ? "Sizda Premium allaqachon bor." : "🎉 Tabriklaymiz! Premium bepul ochildi." };
 }
+// Tijorat taklifi matni (admin panelda o'zgartiriladi); foydalanuvchilar soni bazadan olinadi
+async function bizText(env) {
+  const s = store(env), custom = await s.getSetting("biz_text"), n = await s.userCount();
+  return custom || ab(`🤝 Hamkorlik va reklama\n\n"Yo'l qoidasi | Biz bilan osonroq" — prava imtihoniga tayyorlanayotganlar uchun Telegram ilova: darslar, biletlar, 3D avtodrom va vaziyatli savollar. Hozirgi foydalanuvchilar soni: ${n}.\n\n` +
+    `Quyidagi yo'nalishlarda hamkorlik qilamiz:\n• Avtomaktablar — o'quvchilaringiz uchun guruh bo'lib to'liq versiya\n• Reklama — avtomaktab, sug'urta, avtoservis va avtosalonlar uchun\n• Homiylik — challenj va sovg'alar\n• Boshqa takliflar\n\nTaklifingizni yozing: kompaniya nomi, taklif mazmuni va bog'lanish uchun telefon yoki @username.`);
+}
+const admins = env => String(env.ADMIN_IDS || "").split(/[\s,]+/).filter(Boolean);
+// yangi murojaatni adminlarga yuborish; admin shu xabarga "Reply" qilsa — javob foydalanuvchiga boradi
+async function notifyTicket(env, id) {
+  const s = store(env), t = await s.ticket(id); if (!t) return;
+  const head = t.kind === "biz" ? "🤝 Tijorat taklifi" : "📩 Savol";
+  const body = `${head} #${t.id}\n👤 ${t.name || ""}${t.username ? " @" + t.username : ""} (ID ${t.user_id})${t.contact ? "\n📞 " + t.contact : ""}\n\n${t.text}\n\n↩️ Javob berish uchun shu xabarga "Reply" qilib yozing.`;
+  for (const a of admins(env)) { const r = await tg(env, "sendMessage", { chat_id: a, text: body.slice(0, 4000) }); if (r.ok) await s.linkMsg(Number(a), r.result.message_id, t.id); }
+}
+async function newTicket(env, from, kind, text, contact) {
+  const s = store(env);
+  if (!(await s.hit("tk:" + from.id, 5, 600))) return { error: "Juda ko'p xabar. 10 daqiqadan keyin yozing." };
+  const id = await s.addTicket(from.id, from.first_name || "", from.username || "", kind, text, contact);
+  await notifyTicket(env, id); return { ok: true, id };
+}
+async function sendAnswer(env, t, answer) {
+  const r = await tg(env, "sendMessage", { chat_id: t.user_id, text: ab(`💬 Javob (${t.kind === "biz" ? "taklifingiz" : "savolingiz"} #${t.id} bo'yicha):`) + `\n\n${answer}` });
+  if (r.ok) await store(env).answerTicket(t.id, answer);
+  return r;
+}
 const chanUrl = ch => "https://t.me/" + ch.replace(/^@/, "");
 const webhookSecret = async env => hex(await crypto.subtle.digest("SHA-256", enc.encode("webhook:" + env.BOT_TOKEN))).slice(0, 48);
 // Adminlar: Cloudflare'da ADMIN_IDS (Telegram ID'lar, vergul bilan)
@@ -441,9 +484,32 @@ async function onUpdate(env, origin, up) {
     await tg(env, "sendMessage", { chat_id: m.chat.id, text: ab("To'lov bo'yicha savollar bo'lsa, shu yerga yozing — javob beramiz.") });
   } else if (cmd === "/myid") {
     await tg(env, "sendMessage", { chat_id: m.chat.id, text: `Sizning Telegram ID: ${m.from.id}` });
+  } else if (cmd === "/hamkorlik") {
+    await store(env).setPending(m.from.id, "biz");
+    await tg(env, "sendMessage", { chat_id: m.chat.id, text: await bizText(env) });
+  } else if (cmd === "/savol" || cmd === "/yordam") {
+    await store(env).setPending(m.from.id, "q");
+    await tg(env, "sendMessage", { chat_id: m.chat.id, text: ab("💬 Savolingizni bitta xabarda yozing — adminlarimiz javob berishadi.") });
   } else if (cmd === "/admin") {
     if (isAdmin(env, m.from.id)) await tg(env, "sendMessage", { chat_id: m.chat.id, text: "🛠 Admin panel", reply_markup: { inline_keyboard: [[{ text: "🛠 Admin panelni ochish", web_app: { url: origin + "/#admin" } }]] } });
     else await tg(env, "sendMessage", { chat_id: m.chat.id, text: `Siz admin emassiz. ID: ${m.from.id}` });
+  } else if (!cmd.startsWith("/")) {
+    const body = (m.text || m.caption || "").trim();
+    // admin: murojaat xabariga "Reply" qilsa — javob foydalanuvchiga
+    if (isAdmin(env, m.from.id) && m.reply_to_message) {
+      const t = await store(env).ticketByMsg(m.chat.id, m.reply_to_message.message_id);
+      if (!t) return new Response("ok");
+      if (!body) { await tg(env, "sendMessage", { chat_id: m.chat.id, text: "Javobni matn ko'rinishida yozing." }); return new Response("ok"); }
+      const r = await sendAnswer(env, t, body);
+      await tg(env, "sendMessage", { chat_id: m.chat.id, reply_to_message_id: m.message_id, text: r.ok ? `✅ Javob yuborildi (#${t.id})` : `❌ Yuborilmadi: ${r.description || ""}` });
+      return new Response("ok");
+    }
+    if (isAdmin(env, m.from.id)) return new Response("ok");
+    if (!body) { await tg(env, "sendMessage", { chat_id: m.chat.id, text: ab("Iltimos, savolingizni matn ko'rinishida yozing.") }); return new Response("ok"); }
+    const kind = (await store(env).takePending(m.from.id)) === "biz" ? "biz" : "q";
+    const r = await newTicket(env, m.from, kind, body, "");
+    await tg(env, "sendMessage", { chat_id: m.chat.id, reply_to_message_id: m.message_id,
+      text: ab(r.error || (kind === "biz" ? "✅ Taklifingiz qabul qilindi. Tez orada siz bilan bog'lanamiz." : "✅ Savolingiz qabul qilindi. Javob shu yerga keladi.")) });
   }
   return new Response("ok");
 }
@@ -457,6 +523,7 @@ async function setup(env, origin) {
   res.menu = await tg(env, "setChatMenuButton", { menu_button: { type: "web_app", text: ab("Ochish"), web_app: { url: origin + "/" } } });
   res.commands = await tg(env, "setMyCommands", { commands: [
     { command: "start", description: ab("Boshlash") }, { command: "buy", description: ab("To'liq versiyani ochish") },
+    { command: "savol", description: ab("Savol yuborish") }, { command: "hamkorlik", description: ab("Hamkorlik va reklama") },
     { command: "paysupport", description: ab("To'lov bo'yicha yordam") }] });
   const me = await tg(env, "getMe", {});
   await store(env).setSetting("origin", origin); if (me.ok) await store(env).setSetting("bot_username", me.result.username);
@@ -472,7 +539,8 @@ async function adminApi(req, env, url, admin) {
   const s = store(env), p = url.pathname.slice("/api/admin/".length), body = req.method === "POST" ? await req.json().catch(() => ({})) : {};
   const log = (action, target, info) => s.log(admin.id, action, target, info);
   if (p === "stats") return json({ ...(await s.stats()), price: await price(env), paymode: await payMode(env), promo: await promo(env), questions: QUESTIONS.length,
-    owner: (await s.getSetting("owner")) || "", contact: (await s.getSetting("contact")) || "" });
+    owner: (await s.getSetting("owner")) || "", contact: (await s.getSetting("contact")) || "",
+    biz_text: (await s.getSetting("biz_text")) || "" });
   if (p === "audit") return json(await s.auditList());
   if (p === "paymode" && req.method === "POST") {
     const m = body.mode === "optional" ? "optional" : "required";
@@ -487,6 +555,14 @@ async function adminApi(req, env, url, admin) {
     if (body.on && ch) { const r = await tg(env, "getChatMember", { chat_id: ch, user_id: admin.id }); check = r.ok ? "ok" : (r.description || "xato"); }
     await log("promo", null, `${body.on ? "on" : "off"} ${ch} ${lim}`); return json({ ok: true, check, promo: await promo(env) });
   }
+  if (p === "tickets") return json(await s.tickets(url.searchParams.get("f") === "open" ? "open" : "all"));
+  if (p === "reply" && req.method === "POST") {
+    const t = await s.ticket(parseInt(body.id, 10)), a = String(body.text || "").trim();
+    if (!t || !a) return json({ error: "Murojaat yoki matn topilmadi" }, 400);
+    const r = await sendAnswer(env, t, a.slice(0, 3000)); if (!r.ok) return json({ error: r.description || "Yuborilmadi" }, 502);
+    await log("reply", t.user_id, `#${t.id}`); return json({ ok: true });
+  }
+  if (p === "biztext" && req.method === "POST") { await s.setSetting("biz_text", String(body.text || "").trim().slice(0, 3500)); await log("biztext", null, ""); return json({ ok: true }); }
   if (p === "legal" && req.method === "POST") {
     await s.setSetting("owner", String(body.owner || "").trim().slice(0, 200)); await s.setSetting("contact", String(body.contact || "").trim().slice(0, 200));
     await log("legal", null, String(body.owner || "").slice(0, 60)); return json({ ok: true });
@@ -580,6 +656,13 @@ async function route(req, env) {
       if (url.pathname === "/api/delete" && req.method === "POST") {
         if (isAdmin(env, user.id)) return json({ error: "Admin profilini o'chirib bo'lmaydi" }, 400);
         return json(await s.deleteUser(user.id));
+      }
+      if (url.pathname === "/api/biz") return json({ text: await bizText(env) });
+      if (url.pathname === "/api/contact" && req.method === "POST") {
+        const d = await req.json().catch(() => ({})), t = String(d.text || "").trim();
+        if (t.length < 3) return json({ error: "Xabar juda qisqa" }, 400);
+        const r = await newTicket(env, { id: user.id, first_name: user.first_name, username: user.username }, d.kind === "biz" ? "biz" : "q", t.slice(0, 3000), String(d.contact || ""));
+        return r.error ? json(r, 429) : json(r);
       }
       if (url.pathname === "/api/legal") return json({ owner: (await s.getSetting("owner")) || "", contact: (await s.getSetting("contact")) || "" });
       if (url.pathname === "/api/game") return json(await s.game(user.id));
