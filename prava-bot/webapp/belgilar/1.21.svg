@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 90">
+<polygon points="50,8.19 6.95,85.5 93.05,85.5" fill="#D52B1E" stroke="#D52B1E" stroke-width="7.0" stroke-linejoin="round"/>
+<polygon points="50,17.44 14.61,81 85.39,81" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="0.8" stroke-linejoin="round"/>
+<g transform="matrix(1.04 0 0 1.07 -2.02 -2.09)">
+<circle cx="50.6" cy="41.5" r="3.6" fill="#1A1A1A"/><circle cx="34.5" cy="49.6" r="3" fill="#1A1A1A"/><path d="M51,46 L51.5,60 M51.5,47.5 L57,46.5 L63,48.5 M50.5,48 L46,52 L49,56 M51.5,60 L47.5,65 L44,70 M51.5,60 L56,62 L54,76 M55,62 L63,65 L70,63" fill="none" stroke="#1A1A1A" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M35.5,53 L37,63 M36,55 L40,59 L44,58 M35.5,56 L31,58.5 L30,62 M37,63 L32,69 L30.5,76 M37,63 L41,68 L40,73" fill="none" stroke="#1A1A1A" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</svg>

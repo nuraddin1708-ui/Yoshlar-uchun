@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 24">
+<rect x="1" y="1" width="98" height="22" fill="#74420E"/>
+<rect x="22.2" y="1" width="1.1" height="22" fill="#FFFFFF"/>
+<g fill="none" stroke="#FFFFFF" stroke-width="0.6">
+<rect x="4" y="9" width="14.5" height="7.5"/>
+<path d="M5.2,16.5 V5.5 M6.8,16.5 V5.5 M5,5.5 h2"/>
+<path d="M9,16.5 V11 Q11,8.5 13,11 V16.5"/>
+<path d="M14,9 Q16,4.5 18,9"/>
+<path d="M15,16.5 v-3.5 h2 v3.5"/>
+</g>
+<text x="52" y="10.3" font-family="Times New Roman, Times, serif" font-size="4.4" font-weight="bold" fill="#FFFFFF" text-anchor="middle" textLength="51" lengthAdjust="spacingAndGlyphs">ME'MORCHILIK YODGORLIGI</text>
+<text x="52" y="18.3" font-family="Times New Roman, Times, serif" font-size="4.4" font-weight="bold" fill="#FFFFFF" text-anchor="middle" textLength="50" lengthAdjust="spacingAndGlyphs">ARCHITECTURAL MONUMENT</text>
+<rect x="80" y="3" width="17" height="18" fill="#FFFFFF"/>
+<polygon points="94,12 88.5,7.0 88.5,10.2 83,10.2 83,13.8 88.5,13.8 88.5,17.0" fill="#74420E"/>
+</svg>

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 104">
+<rect x="1" y="1" width="98" height="102" rx="1" fill="#74420E"/>
+<g fill="#FFFFFF">
+<path d="M22,46 Q21,24 43.5,20 Q66,24 65,46Z"/>
+<rect x="19.7" y="47.5" width="62.3" height="28.5"/>
+<rect x="68" y="20" width="12" height="26"/>
+<rect x="67" y="18" width="14" height="2"/>
+<path d="M68.2,17 Q68,9 74,6 Q80,9 79.8,17Z"/>
+<path d="M45.5,10 a3.2,3.2 0 1 0 2.5,5.5 a2.6,2.6 0 1 1 -2.5,-5.5Z"/>
+</g>
+<path d="M36,76 V64 Q36,58 42.6,56 Q49.3,58 49.3,64 V76Z" fill="#74420E"/>
+<text x="50" y="87" font-family="Arial, Helvetica, sans-serif" font-size="6.5" fill="#FFFFFF" text-anchor="middle" textLength="28" lengthAdjust="spacingAndGlyphs">MASJID</text>
+<text x="50" y="97" font-family="Arial, Helvetica, sans-serif" font-size="6.5" fill="#FFFFFF" text-anchor="middle" textLength="31" lengthAdjust="spacingAndGlyphs">MOSQUE</text>
+</svg>

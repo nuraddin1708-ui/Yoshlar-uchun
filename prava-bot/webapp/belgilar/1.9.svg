@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 90">
+<polygon points="50,8.19 6.95,85.5 93.05,85.5" fill="#D52B1E" stroke="#D52B1E" stroke-width="7.0" stroke-linejoin="round"/>
+<polygon points="50,17.44 14.61,81 85.39,81" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="0.8" stroke-linejoin="round"/>
+<clipPath id="c"><polygon points="50,17.44 14.61,81 85.39,81"/></clipPath>
+<g clip-path="url(#c)"><g transform="matrix(1.08 0 0 1.03 -4.08 -4.85)">
+<path d="M0,60 H34 V95 H0 Z" fill="#1A1A1A"/><path d="M64,59 H100 V95 H64 Z" fill="#1A1A1A"/><path d="M33.8,55.5 L59.6,42.2" fill="none" stroke="#1A1A1A" stroke-width="4.6"/><path d="M34,70.5 q2.5,-1.4 5,0 q2.5,1.4 5,0 q2.5,-1.4 5,0 q2.5,1.4 5,0 q2.5,-1.4 5,0 q2.5,1.4 5,0" fill="none" stroke="#1A1A1A" stroke-width="2.2"/><path d="M34,74.3 q2.5,-1.4 5,0 q2.5,1.4 5,0 q2.5,-1.4 5,0 q2.5,1.4 5,0 q2.5,-1.4 5,0 q2.5,1.4 5,0" fill="none" stroke="#1A1A1A" stroke-width="2.2"/><path d="M34,78.1 q2.5,-1.4 5,0 q2.5,1.4 5,0 q2.5,-1.4 5,0 q2.5,1.4 5,0 q2.5,-1.4 5,0 q2.5,1.4 5,0" fill="none" stroke="#1A1A1A" stroke-width="2.2"/><path d="M34,81.9 q2.5,-1.4 5,0 q2.5,1.4 5,0 q2.5,-1.4 5,0 q2.5,1.4 5,0 q2.5,-1.4 5,0 q2.5,1.4 5,0" fill="none" stroke="#1A1A1A" stroke-width="2.2"/>
+</g></g>
+</svg>

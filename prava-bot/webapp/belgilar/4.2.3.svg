@@ -1,0 +1,3 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+<defs><clipPath id="c"><circle cx="50" cy="50" r="47"/></clipPath></defs><circle cx="50" cy="50" r="49" fill="#FFFFFF"/><circle cx="50" cy="50" r="47" fill="#1E6FC7"/><g clip-path="url(#c)"><path d="M47.00 40.00 L28.00 60.00" fill="none" stroke="#FFFFFF" stroke-width="10" stroke-linecap="butt" stroke-linejoin="round"/><polygon points="16.00,76.00 19.41,51.83 39.88,70.93" fill="#FFFFFF"/><path d="M53.00 40.00 L72.00 60.00" fill="none" stroke="#FFFFFF" stroke-width="10" stroke-linecap="butt" stroke-linejoin="round"/><polygon points="84.00,76.00 60.12,70.93 80.59,51.83" fill="#FFFFFF"/></g>
+</svg>

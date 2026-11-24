@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 150">
+<rect x="1" y="1" width="98" height="148" rx="4" fill="#1590C8"/>
+<rect x="11.8" y="11.8" width="76.4" height="76.4" fill="#FFFFFF"/>
+<g fill="#1A1A1A" transform="translate(50,46) scale(1.2) translate(-45,-46)">
+<polygon points="19,55 62,33 70,36 70,42 27,62"/>
+<polygon points="22,51 60,30 67,32 26,53" fill="#FFFFFF"/>
+<polygon points="20,49 60,28 63,29 22,51"/>
+<path d="M58,46 h12 v18 h-4 v-8 l-3,3 h-5Z"/>
+</g>
+<text x="50" y="127" font-family="Times New Roman, Times, serif" font-size="22" font-weight="bold" fill="#FFFFFF" text-anchor="middle" textLength="77" lengthAdjust="spacingAndGlyphs">RADAR</text>
+</svg>

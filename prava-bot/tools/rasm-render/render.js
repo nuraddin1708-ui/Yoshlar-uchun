@@ -158,9 +158,9 @@ const signTex = (code, fit = true) => new Promise(res => {
   const svg = window.ROADSIGN && window.ROADSIGN(code); if (!svg) return res(null);
   const xml = svg.includes('xmlns=') ? svg : svg.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
   const img = new Image(); img.onload = () => { const cv = document.createElement('canvas'); cv.width = cv.height = 512;
-    const k = Math.min(512 / img.width, 512 / img.height), w = img.width * k, h = img.height * k; if (!fit) { cv.width = Math.round(w); cv.height = Math.round(h); } cv.getContext('2d').drawImage(img, fit ? (512 - w) / 2 : 0, fit ? (512 - h) / 2 : 0, w, h); const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+    const iw = img.naturalWidth || img.width || 300, ih = img.naturalHeight || img.height || 300, k = Math.min(512 / iw, 512 / ih), w = iw * k, h = ih * k; if (!fit) { cv.width = Math.round(w); cv.height = Math.round(h); } cv.getContext('2d').drawImage(img, fit ? (512 - w) / 2 : 0, fit ? (512 - h) / 2 : 0, w, h); const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
     const bv = document.createElement('canvas'); bv.width = bv.height = 512; const bc = bv.getContext('2d'); bc.drawImage(img, (512 - w) / 2, (512 - h) / 2, w, h); bc.globalCompositeOperation = 'source-in'; bc.fillStyle = '#9aa0a6'; bc.fillRect(0, 0, 512, 512);
-    t.userData.back = new THREE.CanvasTexture(bv); t.userData.aspect = img.height / img.width; res(t); };
+    t.userData.back = new THREE.CanvasTexture(bv); t.userData.aspect = ih / iw; res(t); };
   img.onerror = () => res(null); img.src = (window.ROADSIGN_IMG && window.ROADSIGN_IMG(code)) || 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(xml);
 });
 async function signPost(scene, code, x, z, cam, size = 2.1, away = false) {
