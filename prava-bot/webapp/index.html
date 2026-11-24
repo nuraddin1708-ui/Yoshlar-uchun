@@ -82,6 +82,18 @@
   .badge { display: inline-block; padding: 3px 10px; border-radius: 99px; font-size: 13px; background: rgba(26,156,85,.15); color: var(--ok); }
   /* avtodrom */
   #game { position: fixed; inset: 0; background: #2e7d32; display: none; touch-action: none; user-select: none; }
+  #gLoad, #gRot { position: absolute; inset: 0; z-index: 50; display: none; align-items: center; justify-content: center; background: #0f1720; color: #fff; text-align: center; }
+  #gLoad.on, #gRot.on { display: flex; }
+  .gl-box { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 20px; font-size: 15px; }
+  .gl-box b { font-size: 18px; } .gl-box span { opacity: .7; font-size: 14px; }
+  .gl-bar { width: min(60vw, 280px); height: 8px; border-radius: 8px; background: rgba(255,255,255,.15); overflow: hidden; }
+  .gl-bar i { display: block; height: 100%; width: 0; background: #4ade80; border-radius: 8px; transition: width .25s; }
+  .gl-car { width: 64px; height: 28px; border-radius: 14px 18px 6px 6px; background: #4ade80; position: relative; animation: glDrive 1.2s ease-in-out infinite; }
+  .gl-car::before, .gl-car::after { content: ""; position: absolute; bottom: -8px; width: 16px; height: 16px; border-radius: 50%; background: #e5e7eb; border: 3px solid #0f1720; }
+  .gl-car::before { left: 8px; } .gl-car::after { right: 8px; }
+  @keyframes glDrive { 0%,100% { transform: translateX(-18px); } 50% { transform: translateX(18px); } }
+  .gr-phone { width: 44px; height: 76px; border: 4px solid #fff; border-radius: 10px; animation: grTurn 1.8s ease-in-out infinite; }
+  @keyframes grTurn { 0%,25% { transform: rotate(0); } 60%,100% { transform: rotate(-90deg); } }
   #cv { display: block; }
   .cam { position: absolute; top: 36px; left: 8px; background: rgba(0,0,0,.5); color: #fff; padding: 6px 10px; font-size: 16px; }
   .hud { position: absolute; top: 8px; left: 8px; right: 8px; display: flex; justify-content: space-between; color: #fff;
@@ -320,6 +332,10 @@
 
 <div id="game">
   <canvas id="cv"></canvas>
+  <!-- yuklanish ekrani -->
+  <div id="gLoad"><div class="gl-box"><div class="gl-car"></div><b>Avtodrom yuklanmoqda</b><div class="gl-bar"><i id="gLoadBar"></i></div><span id="gLoadTxt">0%</span></div></div>
+  <!-- faqat gorizontal: telefon tik turganda -->
+  <div id="gRot"><div class="gl-box"><div class="gr-phone"></div><b>Telefonni yotiq holatga o'giring</b><span>Avtodrom faqat gorizontal ekranda ishlaydi</span></div></div>
   <!-- yuqori chap: menyu va sozlamalar -->
   <div class="gtop gl"><button class="ctlb rb" onclick="Drive.stop(true)" title="Chiqish" data-ic="log-out"></button>
     <button class="ctlb rb" onclick="Drive.toggleSound()" id="bSnd" title="Ovoz" data-ic="volume-2"></button>
@@ -1145,7 +1161,7 @@ function carSelect() {
       <span class="ic" style="width:34px;height:22px;border-radius:6px;background:#${c.color.toString(16).padStart(6, "0")};border:1px solid #888"></span>
       <div><b>${c.name}${c.model ? " · 3D model" : ""}</b><span>${c.len.toFixed(2)} × ${c.wid.toFixed(2)} m · ${{ sedan: "sedan", hatch: "xetchbek", van: "miniven" }[c.type]}</span></div></button>`).join("")}
     <div class="explain">${ic("gauge")} <b>Boshqaruv — haqiqiy mashinadek:</b> chapda <b>TORMOZ</b> va <b>GAZ</b> pedallari (qanchalik pastroq bossangiz, shunchalik kuchli), o'ngda rul g'ildiragi (barmoq bilan aylantiring). Avtomat uzatma: <b>P</b> — turish, <b>R</b> — orqaga, <b>N</b> — neytral, <b>D</b> — oldinga; almashtirish uchun to'xtab, tormozni bosib turing. Kamar tugmasi — xavfsizlik kamari (YHQ 9-band: harakatdan oldin taqiladi), ⬅ ➡ — burilish chiroqlari (YHQ 45-band), uchburchak — avariya chirog'i, ko'zgu tugmasi — yon ko'zgular, kamera — orqadan / kabina / tepadan ko'rinish. O'ng yuqorida — qolgan vaqt va jonli xarita.
-      Telefonni gorizontal ushlang. Kompyuterda: ↑ gaz, ↓ tormoz, ← → rul, P R N D, Q/E povorotnik, B kamar.</div>
+      Avtodrom faqat gorizontal (yotiq) ekranda ishlaydi. Kompyuterda: ↑ gaz, ↓ tormoz, ← → rul, P R N D, Q/E povorotnik, B kamar.</div>
     <button class="btn ghost" onclick="home()">Orqaga</button>
     <p class="noalif" style="font-size:12px">3D modellar (CC BY 4.0): Gentra — uzb_rx7, Malibu 2022 — slavanik24250794, Damas — own.guest,
       tartibga soluvchi — LokitoBlu (Sketchfab). Chevrolet nomlari GM kompaniyasining savdo belgilari. Ikonkalar — Lucide (ISC).</p>`;

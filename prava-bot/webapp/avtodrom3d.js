@@ -220,11 +220,15 @@ function makeCourse(spec) {
   };
   const YEL = "#f2c200", WHT = "#ffffff";
   let P = { x: 0, z: 0, h: 0 };
-  const road = (len, zone = 0) => { const f = P; rect(f, -RW / 2, RW / 2, 0, len, zone); pts(f, [[0, len]]); P = adv(f, 0, len); return f; };
+  // ikki tomonlama yo'l: chapda qarama-qarshi harakat tasmasi, o'rtada 1.5 uzuq chiziq; mashq maydonchalari o'zgarmaydi
+  const two = [];
+  const twoWay = (f, v0, v1, zone = 0) => { rect(f, -RW * 1.5, -RW / 2, v0, v1, zone); two.push({ f, v0, v1 });
+    paint(f, c => D_.dashV(c, -RW / 2, v0 + 0.5, v1 - 0.5, 0.12, WHT, 1.0)); };
+  const road = (len, zone = 0) => { const f = P; rect(f, -RW / 2, RW / 2, 0, len, zone); twoWay(f, 0, len, zone); pts(f, [[0, len]]); P = adv(f, 0, len); return f; };
   const exitAt = (o, fe) => { o.fe = fe; return o; };
 
   // 1. Harakatni boshlash (START) — 2-bob 7–10-bandlar
-  { const f = P; rect(f, -RW / 2, RW / 2, -D - 3, 12);
+  { const f = P; rect(f, -RW / 2, RW / 2, -D - 3, 12); twoWay(f, -D - 3, 12);
     paint(f, c => { D_.bar(c, -RW / 2, 0, RW / 2, 0.4, WHT); D_.dashU(c, -RW / 2, RW / 2, 10, 0.15, YEL); D_.text(c, "START", -RW / 2 - 1.9, 0.6, 0.8, WHT, -Math.PI / 2); });
     sign(f, RW / 2 + 0.8, 10, ["3.24-20"]);
     pts(f, [[0, 0], [0, 12]]); P = adv(f, 0, 12);
@@ -432,7 +436,7 @@ function makeCourse(spec) {
 
   // 11. Avariya holatda to'xtash — 22-band (sxemada o'lcham berilmagan; signal va 1 soniya reaksiya — o'yin sharti)
   { const f = P, g = grp(f);
-    rect(f, -RW / 2, RW / 2, 0, 34);
+    rect(f, -RW / 2, RW / 2, 0, 34); twoWay(f, 0, 34);
     box(g, 0.1, 2.6, 0.1, RW / 2 + 1, 1.3, -16, poleMat);
     const lampM = new THREE.MeshStandardMaterial({ color: 0x441111, emissive: 0xff1a1a, emissiveIntensity: 0.05 });
     const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.28, 16, 12), lampM); lamp.position.set(RW / 2 + 1, 2.9, -16); g.add(lamp);
@@ -554,7 +558,7 @@ function makeCourse(spec) {
   root.traverse(o => { if (o.isMesh && o !== ground) { o.castShadow = true; o.receiveShadow = true; } });
   ground.receiveShadow = true;
   const height = (x, z) => { for (const r of ramps) { const [u, v] = W2L(r.f, x, z); if (Math.abs(u) <= r.hw && v > r.v0 && v < r.v3) return r.hAt(v); } return 0; };
-  return { root, mods, lights, path, drivable, height, W, RW, start: { x: 0, z: D / 2 + 0.6, h: 0 }, bounds: { X0, Z0, w: cw / PX, h: ch / PX } };
+  return { root, mods, lights, path, drivable, two, height, W, RW, start: { x: 0, z: D / 2 + 0.6, h: 0 }, bounds: { X0, Z0, w: cw / PX, h: ch / PX } };
 }
 
 function buildWorld(scene) {
@@ -674,12 +678,28 @@ const Drive = {
     });
     this.hud = new THREE.Scene(); this.hudCam = new THREE.OrthographicCamera(0, 1, 1, 0, -1, 1);
     this.mirrors.forEach(m => this.hud.add(m.frame, m.glass));
-    addEventListener("resize", () => this.resize());
+    addEventListener("resize", () => { this.resize(); this.checkOrient(); });
   },
-  start(carId) {
+  // yuklanish ekrani: og'ir qurilishdan oldin ko'rsatiladi, birinchi kadrlar chizilgach yo'qoladi
+  loading(p) { const el = ui("gLoad"); if (!el) return; if (p === false) return el.classList.remove("on");
+    el.classList.add("on"); ui("gLoadBar").style.width = Math.round(p * 100) + "%"; ui("gLoadTxt").textContent = Math.round(p * 100) + "%"; },
+  // faqat gorizontal rejim: tik holatda o'girish so'raladi va harakat to'xtatib turiladi
+  checkOrient() {
+    const tik = innerHeight > innerWidth, el = ui("gRot"); if (!el) return;
+    el.classList.toggle("on", tik && ui("game").style.display === "block");
+    const tw = window.Telegram?.WebApp;
+    if (!tik && tw) { try { if (tw.isVersionAtLeast?.("8.0")) { tw.isFullscreen || tw.requestFullscreen?.(); tw.lockOrientation?.(); } } catch (e) {} }
+  },
+  async start(carId) {
     if (carId) this.carId = carId;
-    this.init(); Sound.init();
-    ui("game").style.display = "block"; this.resize();
+    ui("game").style.display = "block"; this.loading(0.05); this.checkOrient();
+    const tick = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
+    await tick();
+    this.init(); Sound.init(); this.loading(0.3); await tick();
+    this.resize();
+    { const spec = CARS[this.carId], need = ["police", spec.model].filter(Boolean); let done = 0;
+      await Promise.all(need.map(n => loadModel(n).catch(() => null).then(() => this.loading(0.3 + 0.4 * (++done / need.length))))); }
+    await tick();
     const spec = CARS[this.carId];
     if (this.course) { this.scene.remove(this.course.root); this.course.root.traverse(o => { o.geometry?.dispose(); o.material?.map?.dispose?.(); }); }
     this.course = makeCourse(spec); this.scene.add(this.course.root);
@@ -732,9 +752,10 @@ const Drive = {
       this.say(`Mashq: ${C.mods[this.target].name}. ${o.instr ? TIPS[cm.id] || "" : "Uzatmani D ga qo'yib, boshlang."}`, 8,
         [mk === 0 ? "START" : `M${mk + 1}`, o.instr ? (cm.msg || (TIPS[cm.id] ? `T:${cm.id}` : null)) : null]); }
     else this.say(`1-mashq: ${this.course.mods[0].name}. Kamarni taqing, tormozni bosib uzatmani D ga qo'ying, chap burilish chirog'ini yoqing. Tezlik — 20 km/soatgacha`, 8, ["START"]);
-    this.syncUI();
+    this.syncUI(); this.loading(0.9);
     this.run = true; this.last = performance.now(); const gen = this.gen = (this.gen || 0) + 1;
     requestAnimationFrame(t => this.loop(t, gen));
+    await tick(); await tick(); this.loading(1); setTimeout(() => this.loading(false), 250);
   },
   resize() {
     if (!this.renderer) return;
@@ -818,7 +839,8 @@ const Drive = {
   loop(now, gen) {
     if (!this.run || gen !== this.gen) return;
     const dt = Math.min(0.05, (now - this.last) / 1000); this.last = now;
-    this.update(dt); if (!this.run) return; this.render(dt);
+    if (!ui("gRot")?.classList.contains("on")) { this.update(dt); if (!this.run) return; }   // tik holatda — pauza
+    this.render(dt);
     requestAnimationFrame(t => this.loop(t, gen));
   },
   fwd() { return [Math.sin(this.car.h), -Math.cos(this.car.h)]; },
@@ -879,6 +901,10 @@ const Drive = {
       if (!this.edge) { this.edge = true; Sound.thump(); haptic("impact", "heavy"); this.err("Chegara chizig'ini bosdingiz (bordyurga tegdingiz)"); if (!this.run) return; }
       this.edgeT = 0;
     } else if (this.edge && (this.edgeT += dt) > 0.7) this.edge = false;
+    // ikki tomonlama yo'lda qarama-qarshi harakat tasmasiga chiqish (YHQ: harakat o'ng tomondan)
+    { let opp = false; for (const g of C.two || []) { const [u, v] = W2L(g.f, c.x, c.z); if (v > g.v0 && v < g.v1 && u < -C.RW / 2 - 0.2 && u > -C.RW * 1.5 - 1) { opp = true; break; } }
+      if (opp && !this.oppOn) { this.oppOn = true; this.err("Qarama-qarshi harakat tasmasiga chiqdingiz — harakat yo'lning o'ng tomonidan"); if (!this.run) return; }
+      if (!opp) this.oppOn = false; }
     // svetofor: qizil ishorada to'xtash chizig'idan o'tish
     const [fxp, fzp] = this.front();
     for (const L of C.lights) {
