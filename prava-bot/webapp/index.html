@@ -81,12 +81,15 @@
   .stat b { display: block; font-size: 22px; color: var(--text); }
   .badge { display: inline-block; padding: 3px 10px; border-radius: 99px; font-size: 13px; background: rgba(26,156,85,.15); color: var(--ok); }
   /* avtodrom */
-  #game { position: fixed; inset: 0; background: #2e7d32; display: none; touch-action: none; user-select: none; }
+  #game { position: fixed; display: none; touch-action: none; user-select: none; background: #2e7d32;
+    /* Telegram to'liq ekranida yuqoridagi "Yopish" va menyu tugmalari ostiga kirmaslik */
+    top: calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px)); bottom: var(--tg-safe-area-inset-bottom, 0px);
+    left: var(--tg-safe-area-inset-left, 0px); right: var(--tg-safe-area-inset-right, 0px); box-shadow: 0 0 0 100vmax #0f1720; container-type: size; }
   #gLoad, #gRot { position: absolute; inset: 0; z-index: 50; display: none; align-items: center; justify-content: center; background: #0f1720; color: #fff; text-align: center; }
   #gLoad.on, #gRot.on { display: flex; }
   .gl-box { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 20px; font-size: 15px; }
   .gl-box b { font-size: 18px; } .gl-box span { opacity: .7; font-size: 14px; }
-  .gl-bar { width: min(60vw, 280px); height: 8px; border-radius: 8px; background: rgba(255,255,255,.15); overflow: hidden; }
+  .gl-bar { width: min(60cqw, 280px); height: 8px; border-radius: 8px; background: rgba(255,255,255,.15); overflow: hidden; }
   .gl-bar i { display: block; height: 100%; width: 0; background: #4ade80; border-radius: 8px; transition: width .25s; }
   .gl-car { width: 64px; height: 28px; border-radius: 14px 18px 6px 6px; background: #4ade80; position: relative; animation: glDrive 1.2s ease-in-out infinite; }
   .gl-car::before, .gl-car::after { content: ""; position: absolute; bottom: -8px; width: 16px; height: 16px; border-radius: 50%; background: #e5e7eb; border: 3px solid #0f1720; }
@@ -105,24 +108,24 @@
   .exit { top: 34px; right: 8px; padding: 6px 10px; font-size: 13px; }
   .cam { top: 34px; left: 8px; padding: 6px 10px; font-size: 16px; }
   #bSnd { top: 34px; left: 56px; padding: 6px 10px; font-size: 16px; }
-  #wheelBox { position: absolute; left: 10px; bottom: 10px; width: min(40vh, 34vw); height: min(40vh, 34vw); touch-action: none; }
+  #wheelBox { position: absolute; left: 10px; bottom: 10px; width: min(40cqh, 34cqw); height: min(40cqh, 34cqw); touch-action: none; }
   #wheel { width: 100%; height: 100%; will-change: transform; filter: drop-shadow(0 3px 6px rgba(0,0,0,.6)); }
-  .sigs { position: absolute; left: 10px; bottom: calc(min(40vh, 34vw) + 16px); display: flex; gap: 8px; }
+  .sigs { position: absolute; left: 10px; bottom: calc(min(40cqh, 34cqw) + 16px); display: flex; gap: 8px; }
   .sigs button { width: 46px; height: 40px; font-size: 20px; border-radius: 10px; }
   .sigs button.on { background: #2e7d32; border-color: #9cff9c; }
-  #gearbox { position: absolute; right: calc(min(13vw, 120px) + min(9vw, 80px) + 26px); bottom: 12px; display: flex; flex-direction: column; gap: 4px;
+  #gearbox { position: absolute; right: calc(min(13cqw, 120px) + min(9cqw, 80px) + 26px); bottom: 12px; display: flex; flex-direction: column; gap: 4px;
     background: rgba(20,22,26,.6); padding: 6px; border-radius: 12px; }
   #gearbox button { width: 40px; height: 34px; border-radius: 8px; background: rgba(255,255,255,.12); color: #ddd; font-weight: 800; font-size: 16px; }
   #gearbox button.on { background: #ffd54f; color: #222; }
   .pedal { position: absolute; bottom: 12px; border-radius: 12px; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 8px;
     color: #eee; font-size: 12px; font-weight: 800; letter-spacing: .5px; touch-action: none;
     background: repeating-linear-gradient(0deg, #3a3d42 0 8px, #2b2e33 8px 14px); border: 2px solid #5b6068; box-shadow: 0 4px 10px rgba(0,0,0,.5); }
-  #pBrake { right: calc(min(9vw, 80px) + 18px); width: min(13vw, 120px); height: min(24vh, 140px); }
-  #pGas { right: 10px; width: min(9vw, 80px); height: min(34vh, 200px); }
+  #pBrake { right: calc(min(9cqw, 80px) + 18px); width: min(13cqw, 120px); height: min(24cqh, 140px); }
+  #pGas { right: 10px; width: min(9cqw, 80px); height: min(34cqh, 200px); }
   .pedal.on { border-color: #ffd54f; transform: scaleY(.96); transform-origin: bottom; }
   #dash { position: absolute; left: 50%; bottom: 6px; transform: translateX(-50%); display: flex; align-items: center; gap: 8px;
     background: linear-gradient(#1b1d21, #0d0e10); border: 1px solid #333; border-radius: 16px 16px 10px 10px; padding: 4px 12px; color: #ddd; pointer-events: none; }
-  #dash > svg { width: min(18vh, 120px); height: min(18vh, 120px); }
+  #dash > svg { width: min(18cqh, 120px); height: min(18cqh, 120px); }
   .tl { font-size: 22px; opacity: .18; } .tl.on { opacity: 1; }
   #tlL.on, #tlR.on { color: #34e36a; text-shadow: 0 0 8px #34e36a; } #tlB.on { color: #ff5252; }
   #tlS { display: inline-block; vertical-align: middle; } #tlS.on { color: #ff3b30; filter: drop-shadow(0 0 4px #ff3b30); }
@@ -130,7 +133,7 @@
   #bBelt.on { background: #2e7d32; border-color: #9cff9c; } #bBelt:not(.on) { background: rgba(200,40,40,.7); }
   #gearInd { font-size: 26px; font-weight: 900; color: #ffd54f; min-width: 22px; text-align: center; }
   @media (orientation: portrait) { #dash { bottom: auto; top: 60px; } }
-  #game.cabin .msg { top: calc(min(30vw, 360px) / 3.2 + 44px); max-width: 56%; }
+  #game.cabin .msg { top: calc(min(30cqw, 360px) / 3.2 + 44px); max-width: 56%; }
   /* ixcham tablo (standart): kichik spidometr; bosilsa kattalashadi */
   #dash { pointer-events: auto; cursor: pointer; }
   #game.mini #dash { padding: 2px 8px; gap: 4px; border-radius: 12px; opacity: .92; }
@@ -147,33 +150,35 @@
   .gpill { height: 46px; display: inline-flex; align-items: center; gap: 6px; padding: 0 14px; border-radius: 14px; background: rgba(28,32,40,.55);
     border: 1px solid rgba(255,255,255,.22); color: #fff; font-weight: 800; font-size: 15px; backdrop-filter: blur(3px); white-space: nowrap; }
   .gpill .i { width: 18px; height: 18px; }
-  #mmap { width: min(26vw, 210px); height: min(32vh, 150px); border-radius: 16px; border: 2px solid rgba(255,255,255,.35); background: #2e5434; box-shadow: 0 4px 14px rgba(0,0,0,.35); }
+  #mmap { width: min(26cqw, 210px); height: min(32cqh, 150px); border-radius: 16px; border: 2px solid rgba(255,255,255,.35); background: #2e5434; box-shadow: 0 4px 14px rgba(0,0,0,.35); }
   #game #dash { left: max(10px, env(safe-area-inset-left)); top: 66px; bottom: auto; transform: none; }
-  #game .lbtns { position: absolute; left: max(10px, env(safe-area-inset-left)); bottom: calc(min(34vh, 200px) + 62px); display: flex; gap: 8px; }
-  #game #gearbox { left: max(10px, env(safe-area-inset-left)); right: auto; bottom: calc(min(34vh, 200px) + 14px); flex-direction: row; }
-  #game #pBrake { left: max(10px, env(safe-area-inset-left)); right: auto; width: min(14vw, 120px); height: min(24vh, 140px); }
-  #game #pGas { left: calc(max(10px, env(safe-area-inset-left)) + min(14vw, 120px) + 10px); right: auto; width: min(9vw, 80px); height: min(34vh, 200px); }
+  #game .lbtns { position: absolute; left: max(10px, env(safe-area-inset-left)); bottom: calc(min(34cqh, 200px) + 62px); display: flex; gap: 8px; }
+  #game #gearbox { left: max(10px, env(safe-area-inset-left)); right: auto; bottom: calc(min(34cqh, 200px) + 14px); flex-direction: row; }
+  #game #pBrake { left: max(10px, env(safe-area-inset-left)); right: auto; width: min(14cqw, 120px); height: min(24cqh, 140px); }
+  #game #pGas { left: calc(max(10px, env(safe-area-inset-left)) + min(14cqw, 120px) + 10px); right: auto; width: min(9cqw, 80px); height: min(34cqh, 200px); }
   #game #wheelBox { left: auto; right: max(10px, env(safe-area-inset-right)); }
-  #game .sigs { left: auto; right: calc(max(10px, env(safe-area-inset-right)) + min(40vh, 34vw) + 10px); bottom: 14px; flex-direction: column; gap: 10px; }
-  #game .rbtns { position: absolute; right: max(10px, env(safe-area-inset-right)); bottom: calc(min(40vh, 34vw) + 18px); display: flex; gap: 10px; }
+  #game .sigs { left: auto; right: calc(max(10px, env(safe-area-inset-right)) + min(40cqh, 34cqw) + 10px); bottom: 14px; flex-direction: column; gap: 10px; }
+  #game .rbtns { position: absolute; right: max(10px, env(safe-area-inset-right)); bottom: calc(min(40cqh, 34cqw) + 18px); display: flex; gap: 10px; }
   #game #bHaz.on { background: rgba(28,32,40,.55); border-color: #ff5252; color: #ff6b6b; } #game #bHaz.blink { background: #dc2626; color: #fff; }
   #game #bBelt:not(.on) { background: rgba(200,40,40,.75); border-color: #ff8a8a; }
-  #game .msg { top: 62px; max-width: calc(100vw - 2 * max(min(26vw, 210px), 190px) - 40px); font-size: 13px; }
-  @media (orientation: portrait) { #game #mmap { width: 34vw; height: 22vw; } }
+  #game .msg { top: 62px; max-width: calc(100cqw - 2 * max(min(26cqw, 210px), 190px) - 40px); font-size: 13px; }
+  @media (orientation: portrait) { #game #mmap { width: 34cqw; height: 22cqw; } }
   /* portretda topshiriq matni tablo ostida chiqsin (ustma-ust tushmasin) */
   @media (orientation: portrait) {
-    #game { --dashTop: 60px; --dsz: min(16vh, 120px); }
+    #game { --dashTop: 60px; --dsz: min(16cqh, 120px); }
     #game.mini { --dsz: 62px; }
     #game.cabin { --dashTop: max(60px, var(--mirB, 60px)); }
     #dash { top: var(--dashTop); }
     #dash > svg { width: var(--dsz); height: var(--dsz); }
     #game .msg, #game.cabin .msg { top: calc(var(--dashTop) + var(--dsz) + 22px); max-width: 92%; }
     /* salonda yon ko'zgular bilan ustma-ust tushmasin */
-    #game.cabin .msg { max-width: calc(100vw - 2 * min(17vw, 200px) - 28px); }
+    #game.cabin .msg { max-width: calc(100cqw - 2 * min(17cqw, 200px) - 28px); }
   }
   @media (max-width: 380px) { .sigs { gap: 6px; } .sigs button { width: 40px; height: 36px; font-size: 18px; } }
   /* ===== yangi interfeys: pastki menyu, darslar yo'li, reyting, profil ===== */
   :root { --accent: #f5b800; --shadow: 0 2px 10px rgba(20,30,60,.08); }
+  /* past ekran (Telegram to'liq ekranida yuqori tugmalar joy egallaydi): spidometr panelini ixchamlash */
+  @container (max-height: 380px) { #game #dash { transform: scale(.78); transform-origin: top left; top: 58px; } #game .gtop { top: 6px; } #game .msg { top: 56px; } }
   body.hasnav .wrap { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
   #nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 4; display: none; background: var(--card); border-top: 1px solid var(--border);
     padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); box-shadow: 0 -4px 16px rgba(0,0,0,.06); }
@@ -1151,7 +1156,7 @@ function carSelect() {
         <button class="${Drive.opts.only ? "on" : ""}" onclick="Drive.opts.only=Drive.opts.only||'box';carSelect()">Alohida mashq</button></div>
       ${Drive.opts.only ? `<div class="mgrid">${MOD_LIST.map(([id, n], i) => `<button class="${Drive.opts.only === id ? "on" : ""}" onclick="Drive.opts.only='${id}';carSelect()"><b>${i + 1}</b>${n}</button>`).join("")}</div>` : ""}
       <label style="display:flex;gap:10px;align-items:center;margin-top:10px"><input type="checkbox" style="width:20px;height:20px" ${Drive.opts.instr ? "checked" : ""}
-        onchange="Drive.opts.instr=this.checked;lsSet('instr',this.checked?1:0)"><span><b>Instruktor rejimi</b> — yo'lda yashil chiziq bilan yo'nalishni ko'rsatadi va har mashq oldidan maslahat beradi</span></label></div>
+        onchange="Drive.opts.instr=this.checked;lsSet('instr',this.checked?1:0)"><span><b>Instruktor rejimi</b> — har mashq oldidan maslahat beradi va ovozli ko'rsatma o'qiydi</span></label></div>
     <p>Mashinani tanlang. "B" toifa avtodromi IIV 27-son buyrug'idagi (2024) talablar bo'yicha qurilgan: 12 ta mashq rasmiy ketma-ketlikda,
       yo'laklar o'lchami tanlangan mashinaning uzunligi va kengligiga qarab hisoblanadi.</p>
     <div class="explain">${ic("list-checks")} <b>Mashqlar:</b> 1) START; 2) piyodalar o'tish joyi; 3) estakada; 4) 90° burilishlar; 5) tor joyda qayrilib olish (boks);

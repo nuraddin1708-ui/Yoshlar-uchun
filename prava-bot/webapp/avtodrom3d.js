@@ -152,8 +152,21 @@ const angDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 
 // ---------- YO'L BELGILARI (soddalashtirilgan rasm) ----------
 const signTex = {};
+const SIGN_FILE = { "5.16": "5.16.1" };
 function signTexture(type) {
   if (signTex[type]) return signTex[type];
+  // rasmiy belgi (belgilar/<kod>.svg); raqamli belgilarda (3.24-20, 4.7-20) raqam almashtiriladi
+  { const [code, num] = type.split("-"), file = SIGN_FILE[code] || code;
+    const cv = document.createElement("canvas"); cv.width = cv.height = 256; const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+    fetch(`belgilar/${file}.svg`).then(r => r.ok ? r.text() : Promise.reject()).then(t => {
+      if (num) t = t.replace(/>\s*50\s*</, `>${num}<`);
+      const img = new Image(); img.onload = () => { const g = cv.getContext("2d"), iw = img.naturalWidth || 256, ih = img.naturalHeight || 256, k = Math.min(256 / iw, 256 / ih);
+        g.clearRect(0, 0, 256, 256); g.drawImage(img, (256 - iw * k) / 2, (256 - ih * k) / 2, iw * k, ih * k); tex.needsUpdate = true; };
+      img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(t);
+    }).catch(() => { const old = signTextureOld(type); cv.getContext("2d").drawImage(old.image, 0, 0, 256, 256); tex.needsUpdate = true; });
+    return (signTex[type] = tex); }
+}
+function signTextureOld(type) {
   const cv = document.createElement("canvas"); cv.width = cv.height = 128; const g = cv.getContext("2d");
   const circle = (fill, ring, r2 = 47) => { g.beginPath(); g.arc(64, 64, 60, 0, 7); g.fillStyle = ring; g.fill(); g.beginPath(); g.arc(64, 64, r2, 0, 7); g.fillStyle = fill; g.fill(); };
   const tri = () => { g.beginPath(); g.moveTo(64, 8); g.lineTo(122, 112); g.lineTo(6, 112); g.closePath(); g.fillStyle = "#d32f2f"; g.fill();
@@ -179,7 +192,7 @@ function signTexture(type) {
   else if (type === "2.5") { g.beginPath(); for (let i = 0; i < 8; i++) { const a = Math.PI / 8 + i * Math.PI / 4; g.lineTo(64 + 60 * Math.cos(a), 64 + 60 * Math.sin(a)); }
     g.closePath(); g.fillStyle = "#fff"; g.fill(); g.beginPath(); for (let i = 0; i < 8; i++) { const a = Math.PI / 8 + i * Math.PI / 4; g.lineTo(64 + 54 * Math.cos(a), 64 + 54 * Math.sin(a)); }
     g.closePath(); g.fillStyle = "#d32f2f"; g.fill(); txt("STOP", 34, "#fff"); }
-  return (signTex[type] = new THREE.CanvasTexture(cv));
+  return new THREE.CanvasTexture(cv);
 }
 
 // ---------- AVTODROMNI QURISH (mashina o'lchamiga qarab — 16-band) ----------
@@ -224,11 +237,16 @@ function makeCourse(spec) {
   const two = [];
   const twoWay = (f, v0, v1, zone = 0) => { rect(f, -RW * 1.5, -RW / 2, v0, v1, zone); two.push({ f, v0, v1 });
     paint(f, c => D_.dashV(c, -RW / 2, v0 + 0.5, v1 - 0.5, 0.12, WHT, 1.0)); };
-  const road = (len, zone = 0) => { const f = P; rect(f, -RW / 2, RW / 2, 0, len, zone); twoWay(f, 0, len, zone); pts(f, [[0, len]]); P = adv(f, 0, len); return f; };
+  // 1.18 yo'nalish strelkasi (oldinga): har ikki tasmada, harakat yo'nalishiga qarab
+  const laneArrow = (f, u, v, back = false) => paint(f, c => { c.save(); c.translate(u, v); if (back) c.rotate(Math.PI); c.fillStyle = WHT;
+    c.fillRect(-0.09, -1.4, 0.18, 2.0); c.beginPath(); c.moveTo(0, 1.4); c.lineTo(-0.45, 0.55); c.lineTo(0.45, 0.55); c.closePath(); c.fill(); c.restore(); });
+  const arrows = (f, v0, v1) => { const L = v1 - v0; if (L < 5) return; const n = Math.max(1, Math.floor(L / 14));
+    for (let i = 0; i < n; i++) { const v = v0 + L * (i + 0.5) / n; laneArrow(f, 0, v); laneArrow(f, -RW, v, true); } };
+  const road = (len, zone = 0) => { const f = P; rect(f, -RW / 2, RW / 2, 0, len, zone); twoWay(f, 0, len, zone); arrows(f, 0, len); pts(f, [[0, len]]); P = adv(f, 0, len); return f; };
   const exitAt = (o, fe) => { o.fe = fe; return o; };
 
   // 1. Harakatni boshlash (START) — 2-bob 7–10-bandlar
-  { const f = P; rect(f, -RW / 2, RW / 2, -D - 3, 12); twoWay(f, -D - 3, 12);
+  { const f = P; rect(f, -RW / 2, RW / 2, -D - 3, 12); twoWay(f, -D - 3, 12); laneArrow(f, -RW, 4, true);
     paint(f, c => { D_.bar(c, -RW / 2, 0, RW / 2, 0.4, WHT); D_.dashU(c, -RW / 2, RW / 2, 10, 0.15, YEL); D_.text(c, "START", -RW / 2 - 1.9, 0.6, 0.8, WHT, -Math.PI / 2); });
     sign(f, RW / 2 + 0.8, 10, ["3.24-20"]);
     pts(f, [[0, 0], [0, 12]]); P = adv(f, 0, 12);
@@ -734,7 +752,7 @@ const Drive = {
         const prev = C.mods[mi - 1]; if (prev && prev.fe) s0 = { ...adv(prev.fe, 0, spec.len / 2 + 0.6), h: prev.fe.h }; } }
     // instruktor rejimi: yo'nalish chizig'i (yashil tasma)
     if (this.guide) { this.scene.remove(this.guide); this.guide.geometry.dispose(); this.guide = null; }
-    if (o.instr && C.path.length > 1) {
+    if (false && o.instr && C.path.length > 1) {   // yashil chiziq o'rniga yo'lda 1.18 strelkalar va belgilar
       const v = [], P = C.path, w = 0.3;
       for (let i = 0; i < P.length - 1; i++) { const a = P[i], b = P[i + 1], dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz); if (L < 0.01 || L > 40) continue;
         const nx = -dz / L * w, nz = dx / L * w, y = 0.16 + Math.max(C.height(a.x, a.z), C.height(b.x, b.z));
@@ -759,7 +777,7 @@ const Drive = {
   },
   resize() {
     if (!this.renderer) return;
-    const w = innerWidth, h = innerHeight;
+    const G = ui("game"), w = G.clientWidth || innerWidth, h = G.clientHeight || innerHeight;
     this.renderer.setSize(w, h, false); ui("cv").style.width = w + "px"; ui("cv").style.height = h + "px";
     this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
     Object.assign(this.hudCam, { left: 0, right: w, top: h, bottom: 0 }); this.hudCam.updateProjectionMatrix();
