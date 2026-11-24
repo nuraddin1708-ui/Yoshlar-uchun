@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 144">
+<rect x="1.2" y="1.2" width="97.6" height="141.6" rx="6" fill="#FFE600" stroke="#1A1A1A" stroke-width="3"/>
+<rect x="17.6" y="10" width="12.4" height="15" rx="1.5" fill="#0096DC"/>
+<text x="23.8" y="22" font-family="Arial, Helvetica, sans-serif" font-size="9" font-weight="bold" fill="#FFFFFF" text-anchor="middle">1</text>
+<text x="34.5" y="22.5" font-family="Arial, Helvetica, sans-serif" font-size="13" fill="#1A1A1A" textLength="50" lengthAdjust="spacingAndGlyphs">Chirchiq</text>
+<text x="31" y="52" font-family="Arial, Helvetica, sans-serif" font-size="12.5" fill="#1A1A1A" textLength="64" lengthAdjust="spacingAndGlyphs">Yangibozor</text>
+<text x="31" y="130.5" font-family="Arial, Helvetica, sans-serif" font-size="12.5" fill="#1A1A1A" textLength="61" lengthAdjust="spacingAndGlyphs">Jumabozor</text>
+<g fill="none" stroke="#1A1A1A" stroke-width="3">
+<path d="M24.7,142 V114.3 H84.7 V63.6 H24.7 V38"/></g>
+<polygon points="24.7,27.8 30.7,40.3 26.2,40.3 26.2,40 23.2,40 23.2,40.3 18.7,40.3" fill="#1A1A1A"/>
+<circle cx="84.7" cy="63.6" r="3.8" fill="#FFFFFF" stroke="#1A1A1A" stroke-width="1.4"/>
+<circle cx="84.7" cy="114.3" r="3.8" fill="#FFFFFF" stroke="#1A1A1A" stroke-width="1.4"/>
+<circle cx="24.3" cy="89.5" r="15.5" fill="#FFFFFF" stroke="#D52B1E" stroke-width="3.6"/>
+</svg>

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 26.5">
+<polygon points="1,13.25 20.5,1.2 99,1.2 99,25.3 20.5,25.3" fill="#12963C"/>
+<path d="M20.5,4 L5,13.25 L20.5,22.5 L15,13.25Z" fill="none" stroke="#FFFFFF" stroke-width="1.3" stroke-linejoin="miter"/>
+<path d="M28.5,5.5 h1.8 l0.4,3 h3.2 v1.6 h-3 l1.6,11.5 h-7.8 l1.6,-11.5 h-3 v-1.6 h3.2Z" fill="#FFFFFF"/>
+<path d="M29,13 l-0.5,7.5 h1.7Z" fill="#12963C" opacity="0.6"/>
+<text x="43.6" y="18.2" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="bold" fill="#FFFFFF" textLength="26.5" lengthAdjust="spacingAndGlyphs">XIVA</text>
+<text x="81.3" y="17.6" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="bold" fill="#FFFFFF" textLength="12.5" lengthAdjust="spacingAndGlyphs">15</text>
+</svg>

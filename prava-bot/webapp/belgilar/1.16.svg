@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 90">
+<polygon points="50,8.19 6.95,85.5 93.05,85.5" fill="#D52B1E" stroke="#D52B1E" stroke-width="7.0" stroke-linejoin="round"/>
+<polygon points="50,17.44 14.61,81 85.39,81" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="0.8" stroke-linejoin="round"/>
+<clipPath id="c"><polygon points="50,17.44 14.61,81 85.39,81"/></clipPath>
+<g clip-path="url(#c)"><g transform="matrix(1.04 0 0 1.06 -2.02 -2.06)">
+<path d="M19.8,77 L23.9,67.8 C27,66 29,61 33.7,60.5 H41.8 C46,61 48,66 51.6,66.2 C55,66.4 58,61.3 61.4,61.3 H69.6 C73,61.3 76,67.8 79.4,67.8 L88,77 Z" fill="#1A1A1A"/>
+</g></g>
+</svg>

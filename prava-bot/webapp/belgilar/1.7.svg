@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 90">
+<polygon points="50,8.19 6.95,85.5 93.05,85.5" fill="#D52B1E" stroke="#D52B1E" stroke-width="7.0" stroke-linejoin="round"/>
+<polygon points="50,17.44 14.61,81 85.39,81" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="0.8" stroke-linejoin="round"/>
+<g transform="matrix(1.04 0 0 0.98 -2.13 -1.93)">
+<path d="M67.63,50.05 A20.0,20.0 0 0 0 46.03,38.8 L45.25,34.37 L40.1,45.56 L48.2,51.11 L47.42,46.68 A12.0,12.0 0 0 1 60.38,53.43 Z" fill="#1A1A1A"/><path d="M33.12,47.03 A20.0,20.0 0 0 0 34.18,71.36 L30.73,74.25 L42.99,73.12 L43.75,63.32 L40.31,66.21 A12.0,12.0 0 0 1 39.67,51.62 Z" fill="#1A1A1A"/><path d="M47.76,78.42 A20.0,20.0 0 0 0 68.29,65.34 L72.52,66.88 L65.41,56.83 L56.55,61.07 L60.78,62.6 A12.0,12.0 0 0 1 48.45,70.45 Z" fill="#1A1A1A"/>
+</g>
+</svg>

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 153">
+<rect x="1" y="1" width="98" height="151" rx="7" fill="#0096DC"/>
+<g fill="none" stroke="#FFFFFF" stroke-width="1.1" stroke-linejoin="miter">
+<path d="M71.5,150 V30"/><path d="M75.7,150 V30"/>
+<path d="M71.5,47 L42,63 V100 L71.5,117"/><path d="M71.5,51.5 L45.6,65.5 V97.6 L71.5,112.5"/>
+</g>
+<polygon points="73.6,8 80,31 75.7,28 75.7,31 71.5,31 71.5,28 67.2,31" fill="#FFFFFF"/>
+<circle cx="74" cy="79" r="18" fill="#FFFFFF" stroke="#D52B1E" stroke-width="13"/>
+<polygon points="72.6,69 75.4,69 74,71.6" fill="#1A1A1A"/><polygon points="72.6,89 75.4,89 74,86.4" fill="#1A1A1A"/>
+<text x="74" y="79" font-family="Arial, Helvetica, sans-serif" font-size="6.4" font-weight="bold" fill="#1A1A1A" text-anchor="middle">3,5</text><text x="74" y="85.6" font-family="Arial, Helvetica, sans-serif" font-size="6.4" font-weight="bold" fill="#1A1A1A" text-anchor="middle">m</text>
+<text x="18" y="22" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#FFFFFF" textLength="45" lengthAdjust="spacingAndGlyphs">Pungon</text>
+<text x="3" y="42.5" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#FFFFFF" textLength="64" lengthAdjust="spacingAndGlyphs">Gurumsaroy</text>
+<text x="11" y="102" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#FFFFFF" textLength="21" lengthAdjust="spacingAndGlyphs">Pop</text>
+<text x="28" y="145" font-family="Arial, Helvetica, sans-serif" font-size="11.5" fill="#FFFFFF" textLength="35" lengthAdjust="spacingAndGlyphs">300 m</text>
+</svg>
