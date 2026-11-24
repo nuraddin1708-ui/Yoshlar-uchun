@@ -124,6 +124,30 @@
   #game.mini #dash { padding: 2px 8px; gap: 4px; border-radius: 12px; opacity: .92; }
   #game.mini #dash > svg { width: 62px !important; height: 62px !important; }
   #game.mini #gearInd { font-size: 20px; } #game.mini .tl { font-size: 16px; }
+  /* ===== avtodrom: yangi joylashuv (landshaft) ===== */
+  #game .hud, #game .exit, #game .cam { display: none; }
+  #game .rb { position: static; width: 46px; height: 46px; border-radius: 14px; display: inline-flex; align-items: center; justify-content: center; padding: 0; font-size: 18px; background: rgba(28,32,40,.55); border: 1px solid rgba(255,255,255,.22); }
+  #game .rb.big { width: 58px; height: 58px; border-radius: 18px; font-size: 22px; }
+  #game .rb .i { width: 22px; height: 22px; } #game .rb.big .i { width: 28px; height: 28px; }
+  #game .rb.on { background: #16a34a; border-color: #9cff9c; }
+  .gtop { position: absolute; top: max(8px, env(safe-area-inset-top)); display: flex; gap: 8px; align-items: flex-start; }
+  .gtop.gl { left: max(10px, env(safe-area-inset-left)); } .gtop.gr { right: max(10px, env(safe-area-inset-right)); }
+  .gpill { height: 46px; display: inline-flex; align-items: center; gap: 6px; padding: 0 14px; border-radius: 14px; background: rgba(28,32,40,.55);
+    border: 1px solid rgba(255,255,255,.22); color: #fff; font-weight: 800; font-size: 15px; backdrop-filter: blur(3px); white-space: nowrap; }
+  .gpill .i { width: 18px; height: 18px; }
+  #mmap { width: min(26vw, 210px); height: min(32vh, 150px); border-radius: 16px; border: 2px solid rgba(255,255,255,.35); background: #2e5434; box-shadow: 0 4px 14px rgba(0,0,0,.35); }
+  #game #dash { left: max(10px, env(safe-area-inset-left)); top: 66px; bottom: auto; transform: none; }
+  #game .lbtns { position: absolute; left: max(10px, env(safe-area-inset-left)); bottom: calc(min(34vh, 200px) + 62px); display: flex; gap: 8px; }
+  #game #gearbox { left: max(10px, env(safe-area-inset-left)); right: auto; bottom: calc(min(34vh, 200px) + 14px); flex-direction: row; }
+  #game #pBrake { left: max(10px, env(safe-area-inset-left)); right: auto; width: min(14vw, 120px); height: min(24vh, 140px); }
+  #game #pGas { left: calc(max(10px, env(safe-area-inset-left)) + min(14vw, 120px) + 10px); right: auto; width: min(9vw, 80px); height: min(34vh, 200px); }
+  #game #wheelBox { left: auto; right: max(10px, env(safe-area-inset-right)); }
+  #game .sigs { left: auto; right: calc(max(10px, env(safe-area-inset-right)) + min(40vh, 34vw) + 10px); bottom: 14px; flex-direction: column; gap: 10px; }
+  #game .rbtns { position: absolute; right: max(10px, env(safe-area-inset-right)); bottom: calc(min(40vh, 34vw) + 18px); display: flex; gap: 10px; }
+  #game #bHaz.on { background: rgba(28,32,40,.55); border-color: #ff5252; color: #ff6b6b; } #game #bHaz.blink { background: #dc2626; color: #fff; }
+  #game #bBelt:not(.on) { background: rgba(200,40,40,.75); border-color: #ff8a8a; }
+  #game .msg { top: 62px; max-width: calc(100vw - 2 * max(min(26vw, 210px), 190px) - 40px); font-size: 13px; }
+  @media (orientation: portrait) { #game #mmap { width: 34vw; height: 22vw; } }
   /* portretda topshiriq matni tablo ostida chiqsin (ustma-ust tushmasin) */
   @media (orientation: portrait) {
     #game { --dashTop: 60px; --dsz: min(16vh, 120px); }
@@ -296,11 +320,14 @@
 
 <div id="game">
   <canvas id="cv"></canvas>
-  <div class="hud"><span id="hTime">0 s</span><span id="hStep">1/12</span><span id="hPen">Ball: 100</span></div>
+  <!-- yuqori chap: menyu va sozlamalar -->
+  <div class="gtop gl"><button class="ctlb rb" onclick="Drive.stop(true)" title="Chiqish" data-ic="log-out"></button>
+    <button class="ctlb rb" onclick="Drive.toggleSound()" id="bSnd" title="Ovoz" data-ic="volume-2"></button>
+    <span class="gpill"><span id="hStep">1/12</span> · <span id="hPen">Ball: 100</span></span></div>
+  <!-- yuqori o'ng: vaqt va jonli xarita -->
+  <div class="gtop gr"><span class="gpill"><span data-ic="timer"></span> <b id="hTime">5:00</b></span><canvas id="mmap"></canvas></div>
   <div class="msg" id="hMsg"></div>
-  <button class="ctlb exit" onclick="Drive.stop(true)"><span data-ic="log-out"></span> Chiqish</button>
-  <button class="ctlb cam" onclick="Drive.toggleCam()" title="Kamera" data-ic="camera"></button>
-  <button class="ctlb" id="bSnd" onclick="Drive.toggleSound()" title="Ovoz" data-ic="volume-2"></button>
+  <!-- chap: spidometr, ko'zgu, uzatma, kamar/signal -->
   <div id="dash" onclick="toggleDash()" title="Tablo: kichik / katta">
     <span class="tl" id="tlL" data-ic="arrow-left"></span>
     <svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="56" fill="#111" stroke="#444" stroke-width="3"/>
@@ -311,10 +338,14 @@
     <div><div id="gearInd">P</div><span class="tl" id="tlB" title="Tormoz">⓿</span><span class="tl" id="tlS" title="Kamar taqilmagan"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="4.5" r="2.5"/><path d="M6 21v-6.5a6 6 0 0 1 12 0V21"/><path d="M8.5 9.5 16 19"/><path d="M4 21h16"/></svg></span></div>
     <span class="tl" id="tlR" data-ic="arrow-right"></span>
   </div>
-  <div class="sigs"><button class="ctlb" style="position:static" id="bSigL" data-ic="arrow-left"></button>
-    <button class="ctlb" style="position:static" id="bHorn" data-ic="megaphone"></button>
-    <button class="ctlb" style="position:static" id="bBelt"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="4.5" r="2.5"/><path d="M6 21v-6.5a6 6 0 0 1 12 0V21"/><path d="M8.5 9.5 16 19"/><path d="M4 21h16"/></svg></button>
-    <button class="ctlb" style="position:static" id="bSigR" data-ic="arrow-right"></button></div>
+  <div class="lbtns"><button class="ctlb rb" id="bMir" onclick="Drive.toggleMirrors()" title="Ko'zgular"><svg viewBox="0 0 24 24" class="i" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9c0-2 1.5-3.5 4-3.5h11c1.7 0 3 1.3 3 3v4c0 1.7-1.3 3-3 3H9c-3 0-6-2-6-4.5Z"/><path d="M3 12v6"/><path d="M15 8.5l2 2"/></svg></button><button class="ctlb rb" id="bBelt"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="4.5" r="2.5"/><path d="M6 21v-6.5a6 6 0 0 1 12 0V21"/><path d="M8.5 9.5 16 19"/><path d="M4 21h16"/></svg></button><button class="ctlb rb" id="bHorn" data-ic="megaphone"></button></div>
+  <div id="gearbox"><button data-g="P">P</button><button data-g="R">R</button><button data-g="N">N</button><button data-g="D">D</button></div>
+  <div class="pedal" id="pBrake">TORMOZ</div>
+  <div class="pedal" id="pGas">GAZ</div>
+  <!-- o'ng: avariya, kamera, burilish chiroqlari, rul -->
+  <div class="rbtns"><button class="ctlb rb big" id="bHaz" title="Avariya chirog'i"><svg viewBox="0 0 24 24" class="i" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round"><path d="M12 3 22 20H2Z"/><path d="M12 9.5 16.3 17H7.7Z" stroke-width="1.6"/></svg></button>
+    <button class="ctlb rb big" onclick="Drive.toggleCam()" title="Kamera" data-ic="camera"></button></div>
+  <div class="sigs"><button class="ctlb rb big" id="bSigL" data-ic="arrow-left"></button><button class="ctlb rb big" id="bSigR" data-ic="arrow-right"></button></div>
   <div id="wheelBox"><svg id="wheel" viewBox="0 0 200 200">
     <circle cx="100" cy="100" r="88" fill="none" stroke="#1d1f23" stroke-width="20"/>
     <circle cx="100" cy="100" r="88" fill="none" stroke="#3b3f46" stroke-width="3" stroke-dasharray="6 10"/>
@@ -323,9 +354,6 @@
     <path d="M88 120 L80 182 L120 182 L112 120 Z" fill="#2a2d33"/>
     <circle cx="100" cy="112" r="30" fill="#24272c" stroke="#555" stroke-width="2"/>
     <text x="100" y="117" fill="#999" font-size="12" font-weight="700" text-anchor="middle">YQ</text></svg></div>
-  <div id="gearbox"><button data-g="P">P</button><button data-g="R">R</button><button data-g="N">N</button><button data-g="D">D</button></div>
-  <div class="pedal" id="pBrake">TORMOZ</div>
-  <div class="pedal" id="pGas">GAZ</div>
 </div>
 
 <script src="ikonkalar.js"></script>
@@ -1116,9 +1144,7 @@ function carSelect() {
     ${Object.entries(CARS).map(([id, c]) => `<button class="tile" onclick="Drive.start('${id}')">
       <span class="ic" style="width:34px;height:22px;border-radius:6px;background:#${c.color.toString(16).padStart(6, "0")};border:1px solid #888"></span>
       <div><b>${c.name}${c.model ? " · 3D model" : ""}</b><span>${c.len.toFixed(2)} × ${c.wid.toFixed(2)} m · ${{ sedan: "sedan", hatch: "xetchbek", van: "miniven" }[c.type]}</span></div></button>`).join("")}
-    <div class="explain">${ic("gauge")} <b>Boshqaruv — haqiqiy mashinadek:</b> chapda rul g'ildiragi (barmoq bilan aylantiring), o'ngda <b>GAZ</b> va <b>TORMOZ</b> pedallari
-      (qanchalik pastroq bossangiz, shunchalik kuchli). Avtomat uzatma: <b>P</b> — turish, <b>R</b> — orqaga, <b>N</b> — neytral, <b>D</b> — oldinga;
-      almashtirish uchun to'xtab, tormozni bosib turing. 🔴 kamar tugmasi — xavfsizlik kamari (YHQ 9-band: harakatdan oldin taqiladi), ⬅ ➡ — burilish chiroqlari (YHQ 45-band), 📯 — signal, 🎥 — kamera (kabina / orqadan / tepadan).
+    <div class="explain">${ic("gauge")} <b>Boshqaruv — haqiqiy mashinadek:</b> chapda <b>TORMOZ</b> va <b>GAZ</b> pedallari (qanchalik pastroq bossangiz, shunchalik kuchli), o'ngda rul g'ildiragi (barmoq bilan aylantiring). Avtomat uzatma: <b>P</b> — turish, <b>R</b> — orqaga, <b>N</b> — neytral, <b>D</b> — oldinga; almashtirish uchun to'xtab, tormozni bosib turing. Kamar tugmasi — xavfsizlik kamari (YHQ 9-band: harakatdan oldin taqiladi), ⬅ ➡ — burilish chiroqlari (YHQ 45-band), uchburchak — avariya chirog'i, ko'zgu tugmasi — yon ko'zgular, kamera — orqadan / kabina / tepadan ko'rinish. O'ng yuqorida — qolgan vaqt va jonli xarita.
       Telefonni gorizontal ushlang. Kompyuterda: ↑ gaz, ↓ tormoz, ← → rul, P R N D, Q/E povorotnik, B kamar.</div>
     <button class="btn ghost" onclick="home()">Orqaga</button>
     <p class="noalif" style="font-size:12px">3D modellar (CC BY 4.0): Gentra — uzb_rx7, Malibu 2022 — slavanik24250794, Damas — own.guest,
@@ -1202,7 +1228,7 @@ for (const [id, key] of [["pBrake", "brake"], ["pGas", "gas"]]) {
 }
 // Povorotnik va kamar: "click" emas, "pointerdown" — telefonda boshqa barmoq pedalni bosib turganda ham ishlaydi
 // (iOS/Android ikkinchi barmoq bosganda "click" hodisasini yubormaydi)
-[["bSigL", () => Drive.signal("L")], ["bSigR", () => Drive.signal("R")], ["bBelt", () => Drive.belt()]].forEach(([id, fn]) => {
+[["bSigL", () => Drive.signal("L")], ["bSigR", () => Drive.signal("R")], ["bBelt", () => Drive.belt()], ["bHaz", () => Drive.hazard()]].forEach(([id, fn]) => {
   const b = document.getElementById(id); if (!b) return;
   b.addEventListener("pointerdown", e => { e.preventDefault(); if (Drive.run) fn(); });
 });
