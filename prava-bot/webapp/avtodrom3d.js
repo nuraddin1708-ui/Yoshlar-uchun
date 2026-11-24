@@ -652,8 +652,8 @@ const ui = id => document.getElementById(id);
 const haptic = (kind, v) => { const h = window.Telegram?.WebApp?.HapticFeedback; if (!h) return; kind === "impact" ? h.impactOccurred(v) : kind === "sel" ? h.selectionChanged() : h.notificationOccurred(v); };
 const WHEEL_MAX = 540;      // rul g'ildiragi: chapga/o'ngga 1,5 aylanish (≈ 14:1 uzatish)
 const Drive = {
-  keys: {}, run: false, camMode: 0, carId: "cobalt",
-  ctl: { wheel: 0, touch: false, gas: 0, brake: 0, gear: "P", sigL: false, sigR: false, horn: false, belt: false },
+  keys: {}, run: false, camMode: 1, mirrorsOn: false, carId: "cobalt",
+  ctl: { wheel: 0, touch: false, gas: 0, brake: 0, gear: "P", sigL: false, sigR: false, hazard: false, horn: false, belt: false },
   init() {
     if (this.renderer) return;
     const cv = ui("cv");
@@ -725,9 +725,9 @@ const Drive = {
       this.scene.add(this.guide);
     }
     this.car = { x: s0.x, z: s0.z, h: s0.h, v: 0, steer: 0, y: 0 };
-    Object.assign(this.ctl, { wheel: 0, touch: false, gas: 0, brake: 0, gear: "P", sigL: false, sigR: false, horn: false, cancel: false, belt: false });
+    Object.assign(this.ctl, { wheel: 0, touch: false, gas: 0, brake: 0, gear: "P", sigL: false, sigR: false, hazard: false, horn: false, cancel: false, belt: false });
     Object.assign(this, { t: 0, pen: 0, mi: 0, log: [], edge: false, edgeT: 0, speeding: false, alarmOn: false, prevFv: null, result: null, keys: {}, blink: 0, frame: 0, beltErr: false, chime: 0, score: 100 });
-    this.mi = mi; this.track = []; this.trackT = 0; this.syncScore();
+    this.mi = mi; this.track = []; this.trackT = 0; this.syncScore(); this.buildMap();
     if (this.target !== null && mi > 0) { this.ctl.belt = true; const mk = MOD_LIST.findIndex(([id]) => id === C.mods[this.target].id), cm = C.mods[mi];
       this.say(`Mashq: ${C.mods[this.target].name}. ${o.instr ? TIPS[cm.id] || "" : "Uzatmani D ga qo'yib, boshlang."}`, 8,
         [mk === 0 ? "START" : `M${mk + 1}`, o.instr ? (cm.msg || (TIPS[cm.id] ? `T:${cm.id}` : null)) : null]); }
@@ -749,10 +749,37 @@ const Drive = {
     const top0 = 32;
     place(this.mirrors[0], w / 2, h - top0 - rh / 2, rw, rh);
     ui("game")?.style.setProperty("--mirB", Math.round(top0 + rh + 10) + "px");
-    place(this.mirrors[1], 6 + sw / 2, h * 0.665, sw, sh);
-    place(this.mirrors[2], w - 6 - sw / 2, h * 0.665, sw, sh);
+    if (this.camMode === 0) { place(this.mirrors[1], 6 + sw / 2, h * 0.665, sw, sh); place(this.mirrors[2], w - 6 - sw / 2, h * 0.665, sw, sh); }
+    else { const mw = Math.min(w * 0.14, 190), mh = mw / 1.75, y = h - 12 - mh / 2; place(this.mirrors[1], w * 0.5 - mw * 0.58, y, mw, mh); place(this.mirrors[2], w * 0.5 + mw * 0.58, y, mw, mh); }
   },
-  toggleCam() { this.camMode = (this.camMode + 1) % 3; this.syncUI(); },
+  // kamera: orqadan (1) → kabina (0) → tepadan (2)
+  toggleCam() { this.camMode = { 1: 0, 0: 2, 2: 1 }[this.camMode]; this.syncUI(); this.resize(); },
+  toggleMirrors() { this.mirrorsOn = !this.mirrorsOn; haptic("sel"); this.syncUI(); this.resize(); },
+  hazard() { const c = this.ctl; c.hazard = !c.hazard; Sound.click(true); haptic("sel"); this.syncUI(); },
+  // jonli mini-xarita: avtodrom yo'llari bir marta chiziladi, har kadrda mashina atrofi ko'rsatiladi
+  buildMap() {
+    const C = this.course, B = C.bounds, S = 3, W = Math.ceil(B.w * S), H = Math.ceil(B.h * S);
+    const cv = document.createElement("canvas"); cv.width = W; cv.height = H; const g = cv.getContext("2d"), img = g.createImageData(W, H);
+    for (let py = 0; py < H; py++) for (let px = 0; px < W; px++) { const i = (py * W + px) * 4;
+      if (C.drivable(B.X0 + px / S, B.Z0 + py / S)) { img.data[i] = 92; img.data[i + 1] = 98; img.data[i + 2] = 108; img.data[i + 3] = 255; }
+      else { img.data[i] = 46; img.data[i + 1] = 84; img.data[i + 2] = 52; img.data[i + 3] = 255; } }
+    g.putImageData(img, 0, 0);
+    if (C.path.length > 1) { g.strokeStyle = "rgba(255,213,79,.55)"; g.lineWidth = 1.5; g.setLineDash([4, 4]); g.beginPath();
+      C.path.forEach((q, i) => { const x = (q.x - B.X0) * S, y = (q.z - B.Z0) * S; i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke(); }
+    this.mapImg = { cv, S };
+  },
+  drawMap() {
+    const m = ui("mmap"); if (!m || !this.mapImg) return; const g = m.getContext("2d"), r = devicePixelRatio || 1, w = m.clientWidth * r, h = m.clientHeight * r;
+    if (m.width !== w || m.height !== h) { m.width = w; m.height = h; }
+    const { cv, S } = this.mapImg, B = this.course.bounds, c = this.car, span = 100, k = w / span;   // ~70 m ko'rinadi
+    g.fillStyle = "#2e5434"; g.fillRect(0, 0, w, h);
+    const sx = (c.x - B.X0) * S - span * S / 2, sy = (c.z - B.Z0) * S - span * S / 2 * h / w;
+    g.imageSmoothingEnabled = true; g.drawImage(cv, sx, sy, span * S, span * S * h / w, 0, 0, w, h);
+    const [fx, fz] = this.fwd(); g.save(); g.translate(w / 2, h / 2); g.rotate(Math.atan2(fz, fx) + Math.PI / 2);
+    const a = 2.4 * k, b = 1.2 * k; g.fillStyle = "#38bdf8"; g.strokeStyle = "#fff"; g.lineWidth = 2 * r;
+    g.beginPath(); g.roundRect(-b, -a, 2 * b, 2 * a, b * 0.6); g.fill(); g.stroke();
+    g.fillStyle = "#fff"; g.beginPath(); g.moveTo(0, -a - 3 * r); g.lineTo(-b * 0.7, -a + b); g.lineTo(b * 0.7, -a + b); g.closePath(); g.fill(); g.restore();
+  },
   toggleSound() { const on = Sound.toggle(); ui("bSnd").innerHTML = window.ic(on ? "volume-2" : "volume-x"); window.Voice?.set(on); },
   setGear(g) {
     const c = this.ctl; if (!this.run || g === c.gear) return;
@@ -774,7 +801,8 @@ const Drive = {
   syncUI() {
     const c = this.ctl;
     document.querySelectorAll("#gearbox button").forEach(b => b.classList.toggle("on", b.dataset.g === c.gear));
-    ui("bSigL")?.classList.toggle("on", c.sigL); ui("bSigR")?.classList.toggle("on", c.sigR);
+    ui("bSigL")?.classList.toggle("on", c.sigL); ui("bSigR")?.classList.toggle("on", c.sigR); ui("bHaz")?.classList.toggle("on", c.hazard);
+    ui("bMir")?.classList.toggle("on", this.mirrorsOn || this.camMode === 0);
     ui("bBelt")?.classList.toggle("on", c.belt); if (ui("bBelt")) ui("bBelt").title = c.belt ? "Kamar taqilgan" : "Kamarni taqing";
     ui("game")?.classList.toggle("cabin", this.camMode === 0);
     if (ui("gearInd")) ui("gearInd").textContent = c.gear;
@@ -844,7 +872,7 @@ const Drive = {
     const rpm = dir ? 800 + (av - steps[gi]) / (steps[gi + 1] - steps[gi]) * 2400 + gasV * 600 : 800 + gasV * 3200;
     Sound.engine(rpm, gasV);
     this.blink += dt; const on = (this.blink % 0.8) < 0.4;
-    if ((ctl.sigL || ctl.sigR) && on !== this.blinkOn) Sound.click(on); this.blinkOn = on;
+    if ((ctl.sigL || ctl.sigR || ctl.hazard) && on !== this.blinkOn) Sound.click(on); this.blinkOn = on;
     // yo'ldan chiqish va chegara chizig'ini bosish
     if (!C.drivable(c.x, c.z)) return this.end(false, "Mashina avtodrom yo'lidan chiqib ketdi");
     if (this.corners().some(([x, z]) => !C.drivable(x, z))) {
@@ -875,14 +903,16 @@ const Drive = {
     }
     if (this.t > TIME_LIMIT) return this.end(false, `Vaqt tugadi (${TIME_LIMIT / 60} daqiqa)`);
     const shown = C.mods.filter(x => !x.hide), idx = C.mods.slice(0, this.mi + 1).filter(x => !x.hide).length;
-    ui("hTime").textContent = `⏱ ${this.t.toFixed(0)} s`;
+    { const left = Math.max(0, TIME_LIMIT - this.t); ui("hTime").textContent = `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, "0")}`; }
     ui("hStep").textContent = this.target !== null ? "Mashq" : `${Math.max(1, idx)}/${shown.length}`;
 
     // asboblar paneli
     const nd = ui("needle"); if (nd) nd.setAttribute("transform", `rotate(${-120 + Math.min(100, kmh) * 2.4} 60 60)`);
     if (ui("spd")) ui("spd").textContent = Math.round(kmh);
-    ui("tlL")?.classList.toggle("on", ctl.sigL && on); ui("tlR")?.classList.toggle("on", ctl.sigR && on);
-    if (this.blinkM) { this.blinkM.L.emissiveIntensity = ctl.sigL && on ? 3 : 0.05; this.blinkM.R.emissiveIntensity = ctl.sigR && on ? 3 : 0.05; }
+    const bL = (ctl.sigL || ctl.hazard) && on, bR = (ctl.sigR || ctl.hazard) && on;
+    ui("tlL")?.classList.toggle("on", bL); ui("tlR")?.classList.toggle("on", bR); ui("bHaz")?.classList.toggle("blink", ctl.hazard && on);
+    if (this.blinkM) { this.blinkM.L.emissiveIntensity = bL ? 3 : 0.05; this.blinkM.R.emissiveIntensity = bR ? 3 : 0.05; }
+    if ((this.mapT = (this.mapT || 0) + 1) % 3 === 0) this.drawMap();
     ui("tlB")?.classList.toggle("on", brakeV > 0.1 || ctl.gear === "P");
     ui("tlS")?.classList.toggle("on", !ctl.belt && (on || Math.abs(c.v) < 0.3));
     // kamar taqilmagan bo'lsa, yurganda ogohlantiruv ovozi (haqiqiy mashinalardagidek)
@@ -909,17 +939,18 @@ const Drive = {
     const cabin = this.camMode === 0;
     o.visible = !cabin; if (this.hood) this.hood.visible = cabin;
     r.autoClear = true; r.render(this.scene, cam);
-    if (!cabin) return;
+    const showM = cabin || this.mirrorsOn; this.mirrors[0].frame.visible = this.mirrors[0].glass.visible = cabin;
+    if (!showM) return;
     // ko'zgular (har ikkinchi kadrda yangilanadi)
     if ((this.frame = (this.frame + 1) % 2) === 0) {
       const sideY = eyeH - 0.15, conf = {
         rear: [P(0.1, 0, eyeH + 0.1), P(-30, 0, eyeH - 0.6), false],
         left: [P(0.55, -(s.wid / 2 + 0.1), sideY), P(-30, -(s.wid / 2 + 5), sideY - 0.9), true],
         right: [P(0.55, s.wid / 2 + 0.1, sideY), P(-30, s.wid / 2 + 5, sideY - 0.9), true] };
-      for (const m of this.mirrors) { const [pos, lk, showCar] = conf[m.id]; m.cam.position.copy(pos); m.cam.lookAt(lk);
+      for (const m of this.mirrors) { if (m.id === "rear" && !cabin) continue; const [pos, lk, showCar] = conf[m.id]; m.cam.position.copy(pos); m.cam.lookAt(lk);
         o.visible = showCar; if (this.hood) this.hood.visible = false;
         r.setRenderTarget(m.rt); r.render(this.scene, m.cam); }
-      r.setRenderTarget(null); o.visible = false; if (this.hood) this.hood.visible = true;
+      r.setRenderTarget(null); o.visible = !cabin; if (this.hood) this.hood.visible = cabin;
     }
     r.autoClear = false; r.clearDepth(); r.render(this.hud, this.hudCam); r.autoClear = true;
   },
