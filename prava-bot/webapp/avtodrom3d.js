@@ -680,8 +680,7 @@ const Drive = {
     if (this.renderer) return;
     const cv = ui("cv");
     const r = this.renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true });
-    r.setPixelRatio(Math.min(devicePixelRatio, 2));
-    r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap;
+    r.shadowMap.type = THREE.PCFSoftShadowMap;
     r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 0.85;
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(60, 1, 0.05, 1200);
@@ -705,6 +704,9 @@ const Drive = {
   checkOrient() {
     const tik = innerHeight > innerWidth, el = ui("gRot"); if (!el) return;
     el.classList.toggle("on", tik && ui("game").style.display === "block");
+    if (tik && this.run) this.pause();
+    ui("resumeDrive").disabled = tik;
+    ui("pauseHint").textContent = tik ? "Davom etish uchun telefonni yotiq holatga o‘giring." : "Vaqt va ball saqlandi.";
     const tw = window.Telegram?.WebApp;
     if (!tik && tw) { try { if (tw.isVersionAtLeast?.("8.0")) { tw.isFullscreen || tw.requestFullscreen?.(); tw.lockOrientation?.(); } } catch (e) {} }
   },
@@ -713,7 +715,10 @@ const Drive = {
     ui("game").style.display = "block"; this.loading(0.05); this.checkOrient();
     const tick = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
     await tick();
-    this.init(); Sound.init(); this.loading(0.3); await tick();
+    this.init();
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, this.opts.light ? 1 : 2));
+    this.renderer.shadowMap.enabled = !this.opts.light;
+    Sound.init(); this.loading(0.3); await tick();
     this.resize();
     { const spec = CARS[this.carId], need = ["police", spec.model].filter(Boolean); let done = 0;
       await Promise.all(need.map(n => loadModel(n).catch(() => null).then(() => this.loading(0.3 + 0.4 * (++done / need.length))))); }
@@ -772,7 +777,9 @@ const Drive = {
     else this.say(`1-mashq: ${this.course.mods[0].name}. Kamarni taqing, tormozni bosib uzatmani D ga qo'ying, chap burilish chirog'ini yoqing. Tezlik — 20 km/soatgacha`, 8, ["START"]);
     this.syncUI(); this.loading(0.9);
     this.run = true; this.last = performance.now(); const gen = this.gen = (this.gen || 0) + 1;
-    requestAnimationFrame(t => this.loop(t, gen));
+    this.checkOrient();
+    if (document.hidden) this.pause();
+    if (!this.paused) requestAnimationFrame(t => this.loop(t, gen));
     await tick(); await tick(); this.loading(1); setTimeout(() => this.loading(false), 250);
   },
   resize() {
@@ -854,8 +861,33 @@ const Drive = {
     if (this.score < PASS_SCORE) this.end(false, `Ball ${PASS_SCORE} dan kam bo'lib qoldi`);
   },
   syncScore() { const h = ui("hPen"); if (h) { h.textContent = `Ball: ${this.score}`; h.style.color = this.score >= 90 ? "#7dff9c" : this.score >= PASS_SCORE ? "#ffd54f" : "#ff6b6b"; } },
+  releaseInputs() {
+    this.keys = {};
+    Object.assign(this.ctl, { wheel: 0, touch: false, gas: 0, brake: 0, horn: false });
+    window.dispatchEvent(new Event("drive-input-reset"));
+  },
+  pause() {
+    if (!this.run || this.paused) return;
+    this.paused = true;
+    this.gen++;
+    this.releaseInputs();
+    Sound.silence();
+    window.Voice?.stop();
+    ui("drivePause").showModal();
+  },
+  resume() {
+    if (!this.run || !this.paused || document.hidden || innerHeight > innerWidth) return;
+    this.closePause();
+    this.last = performance.now();
+    const gen = this.gen;
+    requestAnimationFrame(t => this.loop(t, gen));
+  },
+  closePause() {
+    this.paused = false;
+    if (ui("drivePause").open) ui("drivePause").close();
+  },
   loop(now, gen) {
-    if (!this.run || gen !== this.gen) return;
+    if (!this.run || this.paused || gen !== this.gen) return;
     const dt = Math.min(0.05, (now - this.last) / 1000); this.last = now;
     if (!ui("gRot")?.classList.contains("on")) { this.update(dt); if (!this.run) return; }   // tik holatda — pauza
     this.render(dt);
@@ -985,8 +1017,8 @@ const Drive = {
     r.autoClear = true; r.render(this.scene, cam);
     const showM = cabin || this.mirrorsOn; this.mirrors[0].frame.visible = this.mirrors[0].glass.visible = cabin;
     if (!showM) return;
-    // ko'zgular (har ikkinchi kadrda yangilanadi)
-    if ((this.frame = (this.frame + 1) % 2) === 0) {
+    const mirrorInterval = this.opts.light ? 4 : 2;
+    if ((this.frame = (this.frame + 1) % mirrorInterval) === 0) {
       const sideY = eyeH - 0.15, conf = {
         rear: [P(0.1, 0, eyeH + 0.1), P(-30, 0, eyeH - 0.6), false],
         left: [P(0.55, -(s.wid / 2 + 0.1), sideY), P(-30, -(s.wid / 2 + 5), sideY - 0.9), true],
@@ -999,7 +1031,7 @@ const Drive = {
     r.autoClear = false; r.clearDepth(); r.render(this.hud, this.hudCam); r.autoClear = true;
   },
   async end(passed, reason) {
-    if (!this.run) return; this.run = false; Sound.silence();
+    if (!this.run) return; this.run = false; this.closePause(); this.releaseInputs(); Sound.silence();
     if (passed && this.score < PASS_SCORE) { passed = false; reason = `Ball ${PASS_SCORE} dan kam`; }
     const practice = this.target !== null;
     const time = Math.round(this.t); this.result = { passed, reason, time, pen: this.pen, score: this.score, log: [...this.log], track: this.track, practice,
@@ -1010,8 +1042,11 @@ const Drive = {
     ui("game").style.display = "none";
     window.showDriveResult?.(passed, reason, time, this.score, this.log, PASS_SCORE);
   },
-  stop() { this.run = false; Sound.silence(); window.Voice?.stop(); ui("game").style.display = "none"; window.home(); },
+  stop() { this.run = false; this.closePause(); this.releaseInputs(); Sound.silence(); window.Voice?.stop(); ui("game").style.display = "none"; window.home(); },
 };
 Drive.opts = { only: null, instr: false };
 window.Drive = Drive; window.MOD_LIST = MOD_LIST;
 window.CARS = CARS;
+
+document.addEventListener("visibilitychange", () => { if (document.hidden) Drive.pause(); });
+window.addEventListener("blur", () => Drive.pause());
