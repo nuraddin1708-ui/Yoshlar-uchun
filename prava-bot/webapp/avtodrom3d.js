@@ -18,25 +18,38 @@ export const CARS = {
 
 const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
 const modelCache = {};
-function loadModel(name) { return modelCache[name] ||= loader.loadAsync(`models/${name}.glb`).then(g => g.scene); }
+function loadModel(name) { return modelCache[name] ||= loader.loadAsync(`models/${name}.glb`).then(g => g.scene).catch(error => { delete modelCache[name]; throw error; }); }
 
 // 3D modelni yuklab, real uzunlikka masshtablaydi va g guruhiga joylaydi
-function attachModel(g, spec) {
-  loadModel(spec.model).then(src => {
-    const o = src.clone(true), piv = new THREE.Group();
-    piv.add(o); piv.rotation.y = spec.yaw; piv.updateMatrixWorld(true);
-    const box = new THREE.Box3().setFromObject(piv), size = box.getSize(new THREE.Vector3());
-    const k = spec.len / Math.max(size.x, size.z); piv.scale.setScalar(k); piv.updateMatrixWorld(true);
-    const b2 = new THREE.Box3().setFromObject(piv), c = b2.getCenter(new THREE.Vector3());
-    piv.position.set(-c.x, -b2.min.y, -c.z);
-    g.add(piv); g.remove(g.placeholder);
-  }).catch(() => {});   // yuklanmasa, oddiy model qoladi
+function attachModel(g, spec, src) {
+  const o = src.clone(true), piv = new THREE.Group();
+  piv.add(o); piv.rotation.y = spec.yaw; piv.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(piv), size = box.getSize(new THREE.Vector3());
+  const k = spec.len / Math.max(size.x, size.z); piv.scale.setScalar(k); piv.updateMatrixWorld(true);
+  const b2 = new THREE.Box3().setFromObject(piv), c = b2.getCenter(new THREE.Vector3());
+  piv.position.set(-c.x, -b2.min.y, -c.z);
+  g.add(piv);
+  g.updateMatrixWorld(true);
+  const axles = [];
+  piv.traverse(node => {
+    if (/^wheel_rf_dummy|^(front|rear)_right_wheel[.\d_]*$/i.test(node.name.replace(/\s/g, ""))) axles.push(node);
+  });
+  for (const node of axles) {
+    const bounds = new THREE.Box3().setFromObject(node, true);
+    if (bounds.isEmpty()) continue;
+    const axle = new THREE.Group(), spin = new THREE.Group();
+    bounds.getCenter(axle.position);
+    axle.front = axle.position.z < 0;
+    axle.radius = Math.max(0.15, (bounds.max.y - bounds.min.y) / 2);
+    g.add(axle); axle.add(spin); spin.attach(node);
+    g.wheels.push(axle);
+  }
 }
 
 // Yon profil [z, y] nuqtalaridan (old tomoni −z) kenglik bo'yicha cho'zilgan jism yasaydi
 function prism(pts, width, mat) {
   const s = new THREE.Shape(pts.map(([z, y]) => new THREE.Vector2(-z, y)));
-  const g = new THREE.ExtrudeGeometry(s, { depth: width, bevelEnabled: false });
+  const g = new THREE.ExtrudeGeometry(s, { depth: width, bevelEnabled: true, bevelThickness: Math.min(width * 0.02, 0.03), bevelSize: Math.min(width * 0.02, 0.03), bevelSegments: 2 });
   g.rotateY(Math.PI / 2); g.translate(-width / 2, 0, 0);
   return new THREE.Mesh(g, mat);
 }
@@ -54,17 +67,25 @@ function profiles(spec) {
     glass: [[-h + 0.03, 0.95], [-h + 0.25, top], [h - 0.01, top], [h - 0.01, 0.95]], roof: [-h + 0.25, h - 0.01], top };
 }
 
-function carMesh(spec) {
-  if (spec.model) {
-    const g = new THREE.Group();
-    g.placeholder = simpleCar({ ...spec, cabH: spec.type === "van" ? 0.9 : 0.5 }); g.add(g.placeholder);
-    g.wheels = g.placeholder.wheels; g.brake = g.placeholder.brake;
-    attachModel(g, spec);
-    const sh = new THREE.Mesh(new THREE.PlaneGeometry(spec.wid * 1.15, spec.len * 1.05), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35 }));
-    sh.rotation.x = -Math.PI / 2; sh.position.y = 0.02; g.add(sh);
-    return g;
+function carMesh(spec, src) {
+  if (!src) return simpleCar({ cabH: spec.type === "van" ? 0.9 : 0.52, ...spec });
+  const g = new THREE.Group();
+  g.wheels = [];
+  attachModel(g, spec, src);
+  addLamps(g, spec);
+  return g;
+}
+
+function addLamps(g, spec) {
+  const W = spec.wid, L = spec.len;
+  // chiroqlar
+  const head = g.head = new THREE.MeshStandardMaterial({ color: 0xfff7d6, emissive: 0xfff2b0, emissiveIntensity: 0.5 });
+  g.brake = new THREE.MeshStandardMaterial({ color: 0x7a0b0b, emissive: 0xff0000, emissiveIntensity: 0.05 });
+  const lightY = spec.type === "van" ? 0.75 : 0.62;
+  for (const sx of [-1, 1]) {
+    const hl = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.12, 0.05), head); hl.position.set(sx * (W / 2 - 0.26), lightY, -L / 2 - 0.01); g.add(hl);
+    const bl = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.16, 0.05), g.brake); bl.position.set(sx * (W / 2 - 0.2), lightY + 0.06, L / 2 + 0.01); g.add(bl);
   }
-  return simpleCar(spec);
 }
 
 function simpleCar(spec) {
@@ -72,13 +93,24 @@ function simpleCar(spec) {
   const paint = new THREE.MeshStandardMaterial({ color: spec.color, roughness: 0.3, metalness: 0.45 });
   const glass = new THREE.MeshStandardMaterial({ color: 0x1b2633, roughness: 0.08, metalness: 0.7 });
   const black = new THREE.MeshStandardMaterial({ color: 0x141414, roughness: 0.85 });
-  g.add(prism(P.body, W, paint));
+  const body = prism(P.body, W, paint);
+  const vertices = body.geometry.attributes.position;
+  for (let i = 0; i < vertices.count; i++) {
+    const end = Math.abs(vertices.getZ(i)) / (L / 2);
+    vertices.setX(i, vertices.getX(i) * (1 - 0.12 * end ** 4));
+  }
+  body.geometry.computeVertexNormals();
+  g.add(body);
   g.add(prism(P.glass, W * 0.9, glass));
   const roof = prism([[P.roof[0], P.top], [P.roof[0], P.top + 0.05], [P.roof[1], P.top + 0.05], [P.roof[1], P.top]], W * 0.88, paint); g.add(roof);
   // ustunchalar (stoykalar)
   for (const sx of [-1, 1]) {
     const pil = prism([[P.glass[0][0], P.glass[0][1]], [P.glass[1][0], P.top], [P.glass[1][0] + 0.08, P.top], [P.glass[0][0] + 0.1, P.glass[0][1]]], 0.04, paint);
     pil.position.x = sx * (W * 0.45); g.add(pil);
+    const mirror = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 6), paint);
+    mirror.scale.set(0.12, 0.075, 0.105);
+    mirror.position.set(sx * (W / 2 + 0.04), 0.91, P.glass[0][0] + 0.16);
+    g.add(mirror);
   }
   // bamperlar
   const bump = new THREE.MeshStandardMaterial({ color: 0x2b2b2b, roughness: 0.7 });
@@ -92,18 +124,9 @@ function simpleCar(spec) {
     w.add(tire, rim); w.position.set(sx * (W / 2 - 0.1), 0.31, sz * spec.wb / 2); g.add(w); g.wheels.push(w);
     w.front = sz < 0;
   }
-  // chiroqlar
-  const head = new THREE.MeshStandardMaterial({ color: 0xfff7d6, emissive: 0xfff2b0, emissiveIntensity: 0.5 });
-  g.brake = new THREE.MeshStandardMaterial({ color: 0x7a0b0b, emissive: 0xff0000, emissiveIntensity: 0.05 });
-  const lightY = spec.type === "van" ? 0.75 : 0.62;
-  for (const sx of [-1, 1]) {
-    const hl = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.12, 0.05), head); hl.position.set(sx * (W / 2 - 0.26), lightY, -L / 2 - 0.01); g.add(hl);
-    const bl = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.16, 0.05), g.brake); bl.position.set(sx * (W / 2 - 0.2), lightY + 0.06, L / 2 + 0.01); g.add(bl);
-  }
+  addLamps(g, spec);
   const plate = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.12, 0.02), new THREE.MeshStandardMaterial({ color: 0xffffff }));
   plate.position.set(0, 0.52, L / 2 + 0.03); g.add(plate);
-  const sh = new THREE.Mesh(new THREE.PlaneGeometry(W * 1.15, L * 1.05), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35 }));
-  sh.rotation.x = -Math.PI / 2; sh.position.y = 0.02; g.add(sh);
   return g;
 }
 
@@ -401,6 +424,17 @@ function makeCourse(spec) {
     rect(f, -RW / 2, RW / 2, 0, Lt, 4); rect(f, RW / 2, edge, a, a + Lp, 4);
     paint(f, c => { D_.dashV(c, RW / 2, a, a + Lp, 0.15, YEL, 0.25); D_.bar(c, edge - ctrlD - 0.1, a, edge - ctrlD, a + Lp, WHT); });
     sign(f, edge + 0.7, a, ["5.15"]);
+    const parking = grp(f);
+    for (const [carSpec, station] of [[CARS.spark, a - CARS.spark.len / 2 - 0.45],
+                                     [CARS.cobalt, a + Lp + CARS.cobalt.len / 2 + 0.45]]) {
+      const pad = new THREE.Mesh(new THREE.PlaneGeometry(Dp - 0.2, carSpec.len + 0.6), mat(0x5b6065));
+      pad.rotation.x = -Math.PI / 2;
+      pad.position.set(edge - Dp / 2, 0.012, -station);
+      parking.add(pad);
+      const parked = simpleCar(carSpec);
+      parked.position.set(edge - Dp / 2, 0, -station);
+      parking.add(parked);
+    }
     pts(f, [[0, Lt]]);
     P = adv(f, 0, Lt);
     M({ id: "park", name: "Orqaga harakatlanib parallel to'xtash (parkovka)", fe: P, f, a, Lp, edge, ctrlD, tick(d) {
@@ -685,6 +719,8 @@ const Drive = {
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(60, 1, 0.05, 1200);
     this.world = buildWorld(this.scene);
+    this.lowBeam = new THREE.SpotLight(0xffefd5, 55, 30, 0.48, 0.55, 1.4);
+    this.scene.add(this.lowBeam, this.lowBeam.target);
     // ko'zgular: alohida kameralar → kichik teksturalar → ekran ustidagi qatlam (ko'zgu sifatida teskari)
     this.mirrors = [["rear", 512, 160, 40], ["left", 256, 160, 36], ["right", 256, 160, 36]].map(([id, w, h, fov]) => {
       const rt = new THREE.WebGLRenderTarget(w, h, { samples: 2 }); rt.texture.colorSpace = THREE.SRGBColorSpace;
@@ -720,14 +756,15 @@ const Drive = {
     this.renderer.shadowMap.enabled = !this.opts.light;
     Sound.init(); this.loading(0.3); await tick();
     this.resize();
+    let carSource;
     { const spec = CARS[this.carId], need = ["police", spec.model].filter(Boolean); let done = 0;
-      await Promise.all(need.map(n => loadModel(n).catch(() => null).then(() => this.loading(0.3 + 0.4 * (++done / need.length))))); }
+      await Promise.all(need.map(n => loadModel(n).catch(() => null).then(src => { if (n === spec.model) carSource = src; this.loading(0.3 + 0.4 * (++done / need.length)); }))); }
     await tick();
     const spec = CARS[this.carId];
     if (this.course) { this.scene.remove(this.course.root); this.course.root.traverse(o => { o.geometry?.dispose(); o.material?.map?.dispose?.(); }); }
     this.course = makeCourse(spec); this.scene.add(this.course.root);
     if (this.carObj) this.scene.remove(this.carObj);
-    this.carObj = carMesh(spec); this.scene.add(this.carObj); this.spec = spec;
+    this.carObj = carMesh(spec, carSource); this.cameraReady = false; this.scene.add(this.carObj); this.spec = spec;
     this.carObj.traverse(o => { if (o.isMesh) o.castShadow = true; });
     // burilish chiroqlari (povorotnik): oldi, orqasi va yon oynacha yonida — miltillaydi
     const bm = () => new THREE.MeshStandardMaterial({ color: 0x5a3a00, emissive: 0xff9800, emissiveIntensity: 0.05 });
@@ -799,7 +836,8 @@ const Drive = {
     else { const mw = Math.min(w * 0.14, 190), mh = mw / 1.75, y = h - 12 - mh / 2; place(this.mirrors[1], w * 0.5 - mw * 0.58, y, mw, mh); place(this.mirrors[2], w * 0.5 + mw * 0.58, y, mw, mh); }
   },
   // kamera: orqadan (1) → kabina (0) → tepadan (2)
-  toggleCam() { this.camMode = { 1: 0, 0: 2, 2: 1 }[this.camMode]; this.syncUI(); this.resize(); },
+  toggleLamps() { this.lampsOn = !this.lampsOn; this.syncUI(); },
+  toggleCam() { this.cameraReady = false; this.camMode = { 1: 0, 0: 2, 2: 1 }[this.camMode]; this.syncUI(); this.resize(); },
   toggleMirrors() { this.mirrorsOn = !this.mirrorsOn; haptic("sel"); this.syncUI(); this.resize(); },
   hazard() { const c = this.ctl; c.hazard = !c.hazard; Sound.click(true); haptic("sel"); this.syncUI(); },
   // jonli mini-xarita: avtodrom yo'llari bir marta chiziladi, har kadrda mashina atrofi ko'rsatiladi
@@ -848,6 +886,7 @@ const Drive = {
     const c = this.ctl;
     document.querySelectorAll("#gearbox button").forEach(b => b.classList.toggle("on", b.dataset.g === c.gear));
     ui("bSigL")?.classList.toggle("on", c.sigL); ui("bSigR")?.classList.toggle("on", c.sigR); ui("bHaz")?.classList.toggle("on", c.hazard);
+    ui("bLamps").setAttribute("aria-pressed", String(!!this.lampsOn));
     ui("bMir")?.classList.toggle("on", this.mirrorsOn || this.camMode === 0);
     ui("bBelt")?.classList.toggle("on", c.belt); if (ui("bBelt")) ui("bBelt").title = c.belt ? "Kamar taqilgan" : "Kamarni taqing";
     ui("game")?.classList.toggle("cabin", this.camMode === 0);
@@ -998,17 +1037,24 @@ const Drive = {
   render(dt) {
     const c = this.car, o = this.carObj, s = this.spec, r = this.renderer;
     o.position.set(c.x, c.y, c.z); o.rotation.set(0, 0, 0); o.rotateY(-c.h); o.rotateX(c.pitch || 0);
-    o.wheels.forEach(w => { if (w.front) w.rotation.y = -c.steer; w.children.forEach(m => m.rotation.x -= c.v * dt / 0.31); });
+    o.wheels.forEach(w => { if (w.front) w.rotation.y = -Math.atan2(s.wb * Math.sin(c.steer), s.wb * Math.cos(c.steer) - w.position.x * Math.sin(c.steer)); w.children.forEach(m => m.rotation.x -= c.v * dt / (w.radius || 0.31)); });
     o.brake.emissiveIntensity = (this.brakeV || 0) > 0.1 ? 1.4 : 0.05;
     if (this.hood) { this.hood.position.set(c.x, c.y + 0.86, c.z); this.hood.rotation.set(0, 0, 0); this.hood.rotateY(-c.h); this.hood.rotateX(c.pitch || 0); }
     const [fx, fz] = this.fwd(), rx = -fz, rz = fx, cam = this.camera, P = (f, rr, up) => new THREE.Vector3(c.x + fx * f + rx * rr, c.y + up, c.z + fz * f + rz * rr);
+    o.head.emissiveIntensity = this.lampsOn ? 2.5 : 0.08;
+    this.lowBeam.visible = !!this.lampsOn;
+    if (this.lampsOn) {
+      this.lowBeam.position.copy(P(s.len / 2, 0, 0.65));
+      this.lowBeam.target.position.copy(P(s.len / 2 + 12, 0, 0.65 + 12 * Math.sin(c.pitch || 0) - 0.6));
+    }
     const eyeH = s.type === "van" ? 1.42 : s.type === "hatch" ? 1.2 : 1.14;
     let tp, look;
     if (this.camMode === 0) { tp = P(-0.25, -0.36, eyeH); look = P(12, -0.36, eyeH - 1.1); cam.fov = 72; }          // haydovchi o'rni (chap tomonda)
     else if (this.camMode === 1) { tp = P(-7, 0, 3.2); look = P(4, 0, 0.8); cam.fov = 60; }
     else { tp = new THREE.Vector3(c.x, c.y + 22, c.z + 0.01); look = new THREE.Vector3(c.x, 0, c.z); cam.fov = 60; }
     cam.updateProjectionMatrix();
-    if (this.camMode === 0 || this.camMode === 2) cam.position.copy(tp); else cam.position.lerp(tp, Math.min(1, dt * 5));
+    if (!this.cameraReady || this.camMode === 0 || this.camMode === 2) cam.position.copy(tp); else cam.position.lerp(tp, Math.min(1, dt * 5));
+    this.cameraReady = true;
     cam.lookAt(look);
     // quyosh soyasi mashina atrofida
     const sun = this.world.sun; sun.target.position.set(c.x, 0, c.z); sun.position.copy(sun.target.position).addScaledVector(sun.userData.dir, 60);

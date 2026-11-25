@@ -87,6 +87,7 @@
     left: var(--tg-safe-area-inset-left, 0px); right: var(--tg-safe-area-inset-right, 0px); box-shadow: 0 0 0 100vmax #0f1720; container-type: size; }
   #gLoad, #gRot { position: absolute; inset: 0; z-index: 50; display: none; align-items: center; justify-content: center; background: #0f1720; color: #fff; text-align: center; }
   #gLoad.on, #gRot.on { display: flex; }
+  #bLamps[aria-pressed="true"] { color: #ffe595; background: #544721; }
   #drivePause { color: white; background: #172431; border: 1px solid #526273; border-radius: 16px; max-width: min(90vw, 28rem); }
   #drivePause::backdrop { background: rgba(5, 12, 18, .8); }
   #drivePause button { padding: 10px 16px; border-radius: 8px; cursor: pointer; }
@@ -352,6 +353,7 @@
   <!-- yuqori chap: menyu va sozlamalar -->
   <div class="gtop gl"><button class="ctlb rb" onclick="Drive.pause()" title="Pauza" aria-label="Pauza">Ⅱ</button>
     <button class="ctlb rb" onclick="Drive.toggleSound()" id="bSnd" title="Ovoz" data-ic="volume-2"></button>
+    <button class="ctlb rb" id="bLamps" onclick="Drive.toggleLamps()" title="Yaqin faralar" aria-label="Yaqin faralar" aria-pressed="false">☼</button>
     <span class="gpill"><span id="hStep">1/12</span> · <span id="hPen">Ball: 100</span></span></div>
   <!-- yuqori o'ng: vaqt va jonli xarita -->
   <div class="gtop gr"><span class="gpill"><span data-ic="timer"></span> <b id="hTime">5:00</b></span><canvas id="mmap"></canvas></div>
@@ -376,8 +378,9 @@
     <button class="ctlb rb big" onclick="Drive.toggleCam()" title="Kamera" data-ic="camera"></button></div>
   <div class="sigs"><button class="ctlb rb big" id="bSigL" data-ic="arrow-left"></button><button class="ctlb rb big" id="bSigR" data-ic="arrow-right"></button></div>
   <div id="wheelBox"><svg id="wheel" viewBox="0 0 200 200">
-    <circle cx="100" cy="100" r="88" fill="none" stroke="#1d1f23" stroke-width="20"/>
-    <circle cx="100" cy="100" r="88" fill="none" stroke="#3b3f46" stroke-width="3" stroke-dasharray="6 10"/>
+    <defs><linearGradient id="wheelLeather" x2=".3" y2="1"><stop stop-color="#62676b"/><stop offset=".35" stop-color="#292d30"/><stop offset="1" stop-color="#101315"/></linearGradient></defs>
+    <circle cx="100" cy="100" r="88" fill="none" stroke="url(#wheelLeather)" stroke-width="20"/>
+    <circle cx="100" cy="100" r="88" fill="none" stroke="#3b3f46" stroke-width="3" stroke-dasharray="2 6"/>
     <rect x="94" y="10" width="12" height="20" rx="3" fill="#ffd54f"/>
     <path d="M22 108 Q100 128 178 108 L178 120 Q100 140 22 120 Z" fill="#2a2d33"/>
     <path d="M88 120 L80 182 L120 182 L112 120 Z" fill="#2a2d33"/>
@@ -1235,16 +1238,16 @@ function drawDriveMap(log) {
 }
 { // rul: barmoq qayerda bo'lsa ham (rul tashqarisiga chiqsa ham) boshqaruv uzilmaydi.
   // Markazdan uzoqda — aylantirish burchagi, markazga yaqin — gorizontal surish (burchak bu yerda beqaror).
-  const box = document.getElementById("wheelBox"); let pid = null, lastA = null, lastX = 0;
+  const box = document.getElementById("wheelBox"); let pid = null, lastA = null, lastX = 0, lastRadius = 0;
   addEventListener("drive-input-reset", () => { pid = null; lastA = null; });
   const geo = e => { const r = box.getBoundingClientRect(), dx = e.clientX - r.left - r.width / 2, dy = e.clientY - r.top - r.height / 2;
     return { a: Math.atan2(dy, dx) * 180 / Math.PI, d: Math.hypot(dx, dy) / (r.width / 2), x: e.clientX }; };
   box.addEventListener("pointerdown", e => { e.preventDefault(); if (pid !== null) return; pid = e.pointerId; try { box.setPointerCapture(pid); } catch (x) {}
-    const g = geo(e); lastA = g.a; lastX = g.x; Drive.ctl.touch = true; });
+    const g = geo(e); lastA = g.a; lastX = g.x; lastRadius = g.d; Drive.ctl.touch = true; });
   const move = e => { if (e.pointerId !== pid) return; e.preventDefault(); const g = geo(e); let d;
-    if (g.d > 0.35) { d = g.a - lastA; if (d > 180) d -= 360; if (d < -180) d += 360; d = Math.max(-40, Math.min(40, d)); }
-    else d = (g.x - lastX) * 2.2;
-    lastA = g.a; lastX = g.x; Drive.ctl.wheel = Math.max(-540, Math.min(540, Drive.ctl.wheel + d)); };
+    if (g.d > 0.35 && lastRadius > 0.35) { d = g.a - lastA; if (d > 180) d -= 360; if (d < -180) d += 360; d = Math.max(-40, Math.min(40, d)); }
+    else d = Math.max(-40, Math.min(40, (g.x - lastX) * 2.2));
+    lastA = g.a; lastX = g.x; lastRadius = g.d; Drive.ctl.wheel = Math.max(-540, Math.min(540, Drive.ctl.wheel + d)); };
   const up = e => { if (e.pointerId !== pid) return; pid = null; lastA = null; Drive.ctl.touch = false; };
   // hodisalar oynaning o'zida ham tinglanadi — barmoq rul tashqarisiga chiqsa ham ishlaydi
   addEventListener("pointermove", move, { passive: false }); addEventListener("pointerup", up); addEventListener("pointercancel", up);
