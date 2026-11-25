@@ -72,20 +72,53 @@ function carMesh(spec, src) {
   const g = new THREE.Group();
   g.wheels = [];
   attachModel(g, spec, src);
-  addLamps(g, spec);
+  addLamps(g, spec, true);
   return g;
 }
 
-function addLamps(g, spec) {
-  const W = spec.wid, L = spec.len;
-  // chiroqlar
-  const head = g.head = new THREE.MeshStandardMaterial({ color: 0xfff7d6, emissive: 0xfff2b0, emissiveIntensity: 0.5 });
-  g.brake = new THREE.MeshStandardMaterial({ color: 0x7a0b0b, emissive: 0xff0000, emissiveIntensity: 0.05 });
-  const lightY = spec.type === "van" ? 0.75 : 0.62;
-  for (const sx of [-1, 1]) {
-    const hl = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.12, 0.05), head); hl.position.set(sx * (W / 2 - 0.26), lightY, -L / 2 - 0.01); g.add(hl);
-    const bl = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.16, 0.05), g.brake); bl.position.set(sx * (W / 2 - 0.2), lightY + 0.06, L / 2 + 0.01); g.add(bl);
+// Sample the actual bumper surface so each lens follows the car's taper.
+function addLamps(car, spec, imported = false) {
+  const lens = (color, emission) => new THREE.MeshStandardMaterial({
+    color, emissive: emission, emissiveIntensity: 0, side: THREE.DoubleSide,
+    polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1
+  });
+  car.head = lens(0xdce3e8, 0xffefd8);
+  car.brake = lens(0x751818, 0xff2010);
+  car.indicators = { L: lens(0x97552a, 0xff900c), R: lens(0x97552a, 0xff900c) };
+  car.updateMatrixWorld(true);
+  const surfaces = car.children.slice();
+  const ray = new THREE.Raycaster();
+  const half = spec.len / 2;
+  for (const end of [-1, 1]) {
+    const height = spec.type === "van" ? (end < 0 ? 0.65 : 0.84) : (end < 0 ? 0.62 : 0.76);
+    for (const side of [-1, 1]) {
+      const width = spec.wid;
+      for (const [inner, outer, material] of [
+        [0.27, 0.385, end < 0 ? car.head : car.brake],
+        [0.39, 0.437, car.indicators[side < 0 ? "L" : "R"]]
+      ]) {
+        const vertices = [], indices = [];
+        for (let i = 0; i <= 4; i++) {
+          const t = i / 4, x = side * width * (inner + (outer - inner) * t);
+          for (const edge of [-1, 1]) {
+            const y = height + 0.025 * t + edge * (0.028 - 0.009 * t);
+            ray.set(new THREE.Vector3(x, y, end * (half + 0.3)), new THREE.Vector3(0, 0, -end));
+            const hit = ray.intersectObjects(surfaces, true)[0];
+            if (!hit || hit.point.z * end < half * 0.66) break;
+            vertices.push(x, y, hit.point.z + end * 0.006);
+          }
+          if (vertices.length !== (i + 1) * 6) break;
+          if (i) { const j = i * 2; indices.push(j - 2, j - 1, j, j, j - 1, j + 1); }
+        }
+        if (!indices.length) continue;
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute("position", new THREE.Float32BufferAttribute(vertices, 3));
+        geometry.setIndex(indices); geometry.computeVertexNormals();
+        car.add(new THREE.Mesh(geometry, material));
+      }
+    }
   }
+  car.importedLamps = imported;
 }
 
 function simpleCar(spec) {
@@ -719,8 +752,11 @@ const Drive = {
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(60, 1, 0.05, 1200);
     this.world = buildWorld(this.scene);
-    this.lowBeam = new THREE.SpotLight(0xffefd5, 55, 30, 0.48, 0.55, 1.4);
-    this.scene.add(this.lowBeam, this.lowBeam.target);
+    this.lowBeams = [-1, 1].map(side => {
+      const light = new THREE.SpotLight(0xffefd5, 32, 30, 0.43, 0.65, 1.4);
+      this.scene.add(light, light.target);
+      return { side, light };
+    });
     // ko'zgular: alohida kameralar → kichik teksturalar → ekran ustidagi qatlam (ko'zgu sifatida teskari)
     this.mirrors = [["rear", 512, 160, 40], ["left", 256, 160, 36], ["right", 256, 160, 36]].map(([id, w, h, fov]) => {
       const rt = new THREE.WebGLRenderTarget(w, h, { samples: 2 }); rt.texture.colorSpace = THREE.SRGBColorSpace;
@@ -738,16 +774,30 @@ const Drive = {
     el.classList.add("on"); ui("gLoadBar").style.width = Math.round(p * 100) + "%"; ui("gLoadTxt").textContent = Math.round(p * 100) + "%"; },
   // faqat gorizontal rejim: tik holatda o'girish so'raladi va harakat to'xtatib turiladi
   checkOrient() {
+    if (ui("game").style.display !== "block") return;
     const tik = innerHeight > innerWidth, el = ui("gRot"); if (!el) return;
     el.classList.toggle("on", tik && ui("game").style.display === "block");
     if (tik && this.run) this.pause();
     ui("resumeDrive").disabled = tik;
     ui("pauseHint").textContent = tik ? "Davom etish uchun telefonni yotiq holatga o‘giring." : "Vaqt va ball saqlandi.";
+
+  },
+  leaveDisplay() {
+    ui("game").style.display = "none";
+    ui("gRot").classList.remove("on");
     const tw = window.Telegram?.WebApp;
-    if (!tik && tw) { try { if (tw.isVersionAtLeast?.("8.0")) { tw.isFullscreen || tw.requestFullscreen?.(); tw.lockOrientation?.(); } } catch (e) {} }
+    if (tw?.isOrientationLocked) tw.unlockOrientation?.();
+    if (this.fullscreenRequested) {
+      this.fullscreenRequested = false;
+      tw?.exitFullscreen?.();
+    }
   },
   async start(carId) {
     if (carId) this.carId = carId;
+    const tw = window.Telegram?.WebApp;
+    if (tw?.isVersionAtLeast?.("8.0") && !tw.isFullscreen) {
+      try { tw.requestFullscreen(); this.fullscreenRequested = true; } catch {}
+    }
     ui("game").style.display = "block"; this.loading(0.05); this.checkOrient();
     const tick = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
     await tick();
@@ -766,16 +816,6 @@ const Drive = {
     if (this.carObj) this.scene.remove(this.carObj);
     this.carObj = carMesh(spec, carSource); this.cameraReady = false; this.scene.add(this.carObj); this.spec = spec;
     this.carObj.traverse(o => { if (o.isMesh) o.castShadow = true; });
-    // burilish chiroqlari (povorotnik): oldi, orqasi va yon oynacha yonida — miltillaydi
-    const bm = () => new THREE.MeshStandardMaterial({ color: 0x5a3a00, emissive: 0xff9800, emissiveIntensity: 0.05 });
-    this.blinkM = { L: bm(), R: bm() };
-    const by = spec.type === "van" ? 0.75 : 0.62;
-    for (const [sx, k] of [[-1, "L"], [1, "R"]]) {
-      for (const [z, r] of [[-spec.len / 2 + 0.06, 0.1], [spec.len / 2 - 0.06, 0.1], [-spec.len / 2 + 1.0, 0.07]]) {
-        const m = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 8), this.blinkM[k]);
-        m.position.set(sx * (spec.wid / 2 + 0.01), by + (r < 0.1 ? 0.12 : 0), z); this.carObj.add(m);
-      }
-    }
     // kabinadan ko'rinadigan kapot
     if (this.hood) this.scene.remove(this.hood);
     this.hood = null;
@@ -1026,7 +1066,10 @@ const Drive = {
     if (ui("spd")) ui("spd").textContent = Math.round(kmh);
     const bL = (ctl.sigL || ctl.hazard) && on, bR = (ctl.sigR || ctl.hazard) && on;
     ui("tlL")?.classList.toggle("on", bL); ui("tlR")?.classList.toggle("on", bR); ui("bHaz")?.classList.toggle("blink", ctl.hazard && on);
-    if (this.blinkM) { this.blinkM.L.emissiveIntensity = bL ? 3 : 0.05; this.blinkM.R.emissiveIntensity = bR ? 3 : 0.05; }
+    const lamps = this.carObj.indicators;
+    lamps.L.emissiveIntensity = bL ? 3 : 0;
+    lamps.R.emissiveIntensity = bR ? 3 : 0;
+    if (this.carObj.importedLamps) { lamps.L.visible = bL; lamps.R.visible = bR; }
     if ((this.mapT = (this.mapT || 0) + 1) % 3 === 0) this.drawMap();
     ui("tlB")?.classList.toggle("on", brakeV > 0.1 || ctl.gear === "P");
     ui("tlS")?.classList.toggle("on", !ctl.belt && (on || Math.abs(c.v) < 0.3));
@@ -1041,11 +1084,14 @@ const Drive = {
     o.brake.emissiveIntensity = (this.brakeV || 0) > 0.1 ? 1.4 : 0.05;
     if (this.hood) { this.hood.position.set(c.x, c.y + 0.86, c.z); this.hood.rotation.set(0, 0, 0); this.hood.rotateY(-c.h); this.hood.rotateX(c.pitch || 0); }
     const [fx, fz] = this.fwd(), rx = -fz, rz = fx, cam = this.camera, P = (f, rr, up) => new THREE.Vector3(c.x + fx * f + rx * rr, c.y + up, c.z + fz * f + rz * rr);
+    if (o.importedLamps) { o.head.visible = !!this.lampsOn; o.brake.visible = this.brakeV > 0.1; }
     o.head.emissiveIntensity = this.lampsOn ? 2.5 : 0.08;
-    this.lowBeam.visible = !!this.lampsOn;
-    if (this.lampsOn) {
-      this.lowBeam.position.copy(P(s.len / 2, 0, 0.65));
-      this.lowBeam.target.position.copy(P(s.len / 2 + 12, 0, 0.65 + 12 * Math.sin(c.pitch || 0) - 0.6));
+    for (const { side, light } of this.lowBeams) {
+      light.visible = !!this.lampsOn;
+      if (!light.visible) continue;
+      const height = 0.65 + s.len / 2 * Math.sin(c.pitch || 0);
+      light.position.copy(P(s.len / 2, side * s.wid * 0.33, height));
+      light.target.position.copy(P(s.len / 2 + 12, side * 0.95, height + 12 * Math.sin(c.pitch || 0) - 0.6));
     }
     const eyeH = s.type === "van" ? 1.42 : s.type === "hatch" ? 1.2 : 1.14;
     let tp, look;
@@ -1078,6 +1124,7 @@ const Drive = {
   },
   async end(passed, reason) {
     if (!this.run) return; this.run = false; this.closePause(); this.releaseInputs(); Sound.silence();
+    this.leaveDisplay();
     if (passed && this.score < PASS_SCORE) { passed = false; reason = `Ball ${PASS_SCORE} dan kam`; }
     const practice = this.target !== null;
     const time = Math.round(this.t); this.result = { passed, reason, time, pen: this.pen, score: this.score, log: [...this.log], track: this.track, practice,
@@ -1085,10 +1132,9 @@ const Drive = {
     window.Mist?.addDrive(this.log.map(x => x.why));
     window.Voice?.say([practice ? (passed ? "MOK" : "MFAIL") : passed ? "PASS" : "FAIL"]);
     if (passed && !practice && window.api) { try { window.setMe(await window.api("/api/result", { kind: "drive", passed: true, time })); } catch (e) {} }
-    ui("game").style.display = "none";
     window.showDriveResult?.(passed, reason, time, this.score, this.log, PASS_SCORE);
   },
-  stop() { this.run = false; this.closePause(); this.releaseInputs(); Sound.silence(); window.Voice?.stop(); ui("game").style.display = "none"; window.home(); },
+  stop() { this.run = false; this.closePause(); this.releaseInputs(); Sound.silence(); window.Voice?.stop(); this.leaveDisplay(); window.home(); },
 };
 Drive.opts = { only: null, instr: false };
 window.Drive = Drive; window.MOD_LIST = MOD_LIST;
