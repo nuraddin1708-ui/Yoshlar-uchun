@@ -1,0 +1,29 @@
+name: Question bank checks
+
+on:
+  push:
+    paths:
+      - 'prava-bot/**'
+      - '.github/workflows/question-checks.yml'
+  pull_request:
+    paths:
+      - 'prava-bot/**'
+      - '.github/workflows/question-checks.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: prava-bot/worker
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm test
+      - name: Check supported 3D scene specifications
+        run: python3 -m unittest discover -s ../tools/rasm-render -p 'test_*.py'
