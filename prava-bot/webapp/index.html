@@ -707,7 +707,7 @@ const Tickets = {
   open(n) { return ME.paid || n === 0; },
   show() {
     const done = Object.values(this.res).filter(r => r[1]).length;
-    app.innerHTML = `<h1>Biletlar</h1><p>Har bir bilet — haqiqiy imtihondek: 20 ta savol, 25 daqiqa, 2 tagacha xato mumkin. Savollar turli mavzulardan.</p>
+    app.innerHTML = `<h1>Biletlar</h1><p>Har bir bilet — haqiqiy imtihondek: 20 ta savol, 25 daqiqa, 2 tagacha xato mumkin. Barcha savollar biletlar to'plamiga kiritilgan.</p>
       <div class="card"><h3>${ic("badge-check")} O'tilgan biletlar: ${done} / ${TICKETS.length}</h3><div class="pb2"><i style="width:${done / Math.max(1, TICKETS.length) * 100}%"></i></div></div>
       <div class="tgrid">${TICKETS.map((t, n) => { const r = this.res[n], open = this.open(n);
         return `<button class="tk ${!open ? "lk" : r ? (r[1] ? "ok" : "no") : ""}" onclick="Tickets.tap(${n})"><b>${n + 1}</b><small>${!open ? ic("crown") : r ? `${r[0]}/20` : "bilet"}</small></button>`; }).join("")}</div>
@@ -715,7 +715,7 @@ const Tickets = {
   },
   tap(n) { if (!this.open(n)) return askYes("Bu bilet to'liq versiyada. Ochishni xohlaysizmi?").then(y => y && buy()); this.start(n); },
   start(n) {
-    const list = (TICKETS[n] || []).map(id => QMAP.get(id)).filter(Boolean); if (!list.length) return toast("Bilet yuklanmadi.");
+    const list = (TICKETS[n] || []).map(id => QMAP.get(id)).filter(Boolean); if (list.length !== 20) return toast("Bilet to'liq yuklanmadi. Qayta urinib ko'ring.");
     Test.st = { mode: "exam", ticket: n, list, i: 0, ok: 0, err: 0, done: false, wrong: [], end: Date.now() + 25 * 60000 };
     clearInterval(Test.timer); Test.timer = setInterval(() => Test.tick(), 1000); scrollTo(0, 0); Test.render();
   },
@@ -1127,7 +1127,7 @@ const Test = {
   async finish(reason) {
     const s = this.st; if (s.done) return; s.done = true; clearInterval(this.timer);
     Voice.stop(); if (s.mode === "lesson") return Learn.finish(s);
-    const exam = s.mode === "exam", pass = exam && !reason && s.err <= 2;
+    const exam = s.mode === "exam", pass = exam && !reason && s.list.length === 20 && s.ok >= 18 && s.ok + s.err === 20;
     if (exam) { try { ME = { ...ME, ...(await api("/api/result", { kind: "test", score: s.ok, passed: pass })) }; } catch (e) {} }
     if (s.ticket !== undefined) Tickets.save(s.ticket, s.ok, pass);
     app.innerHTML = `

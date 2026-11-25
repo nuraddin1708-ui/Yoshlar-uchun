@@ -4,18 +4,12 @@
 import { DurableObject } from "cloudflare:workers";
 import QUESTIONS from "../../questions.json";
 import { buildCourse, PASS } from "./course.js";
+import { buildTickets } from "./tickets.js";
 
 // Darslar yo'li; bepul qism — har bo'limning 1-darsi
 const COURSE = buildCourse(QUESTIONS);
 const LESSONS = new Map(COURSE.flatMap(u => u.lessons.map((l, i) => [l.key, { ...l, unit: u.id, idx: i }])));
-// Biletlar: barcha savollar aralashtirilib (doim bir xil tartibda) 20 tadan bo'linadi — har bilet turli mavzulardan
-const TICKETS = (() => {
-  let seed = 20260101; const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
-  const ids = QUESTIONS.filter(q => !String(q.id).startsWith("R-")).map(q => String(q.id));   // rasmli savollar biletlar tartibini buzmasin for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]]; }
-  const n = Math.floor(ids.length / 20), out = [];
-  for (let k = 0; k < n; k++) out.push(ids.slice(Math.round(k * ids.length / n), Math.round((k + 1) * ids.length / n)).slice(0, 20));
-  return out;
-})();
+const TICKETS = buildTickets(QUESTIONS);
 const FREE_IDS = new Set([...COURSE.flatMap(u => u.lessons.filter(l => l.free).flatMap(l => l.ids)), ...TICKETS[0]]);
 const FREE_LIST = QUESTIONS.filter(q => FREE_IDS.has(String(q.id)));
 const FREE_QUESTIONS = FREE_LIST.length;
