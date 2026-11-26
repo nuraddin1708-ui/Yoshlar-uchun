@@ -23,7 +23,10 @@ function loadModel(name) {
   return modelCache[name] ||= loader.loadAsync(`models/${name}.glb`).then(({ scene }) => {
     scene.traverse(node => {
       if (node.geometry) modelResources.add(node.geometry);
-      for (const material of [].concat(node.material || [])) modelResources.add(material);
+      for (const material of [].concat(node.material || [])) {
+        modelResources.add(material);
+        if (material.map) modelResources.add(material.map);
+      }
     });
     return scene;
   }).catch(error => { delete modelCache[name]; throw error; });
@@ -40,7 +43,7 @@ function removeSessionObject(scene, root) {
     for (const material of [].concat(node.material || [])) {
       if (modelResources.has(material)) continue;
       resources.add(material);
-      if (material.map && !signs.has(material.map)) resources.add(material.map);
+      if (material.map && !modelResources.has(material.map) && !signs.has(material.map)) resources.add(material.map);
     }
   });
   for (const resource of resources) resource.dispose();
@@ -98,8 +101,46 @@ function carMesh(spec, src) {
   const g = new THREE.Group();
   g.wheels = [];
   attachModel(g, spec, src);
-  addLamps(g, spec, true);
+  if (spec.model === "gentra" || spec.model === "malibu") bindModelLamps(g, spec.model);
+  else addLamps(g, spec, true);
   return g;
+}
+
+// Keep the authored lens mesh, texture and unlit appearance. A shared mesh
+// may contain both indicators; car-local X selects the illuminated side.
+function bindModelLamps(car, model) {
+  const levels = { head: { value: 0 }, brake: { value: 0 }, left: { value: 0 }, right: { value: 0 } };
+  car.nativeLamps = levels;
+  car.traverse(mesh => {
+    if (!mesh.isMesh) return;
+    const name = mesh.name.toLowerCase(), source = mesh.material;
+    let role;
+    if (model === "gentra") {
+      if (/povorotnikler|^povo_/.test(name)) role = "indicator";
+      else if (/^faralar_on|^fara_glass/.test(name)) role = "head";
+      else if (/^arxa[_ ]stop/.test(name) || source.name === "right_rear_light") role = "brake";
+    } else {
+      role = { malibuorange: "indicator", malibured: "brake", tled: "running" }[source.name];
+    }
+    if (!role) return;
+    const material = mesh.material = source.clone();
+    const matrix = mesh.matrixWorld.clone();
+    material.customProgramCacheKey = () => "native-lens-" + role;
+    material.onBeforeCompile = shader => {
+      Object.assign(shader.uniforms, { lampFrame: { value: matrix }, lampHead: levels.head,
+        lampBrake: levels.brake, lampLeft: levels.left, lampRight: levels.right });
+      shader.vertexShader = "uniform mat4 lampFrame; varying vec3 lampPoint;\n" + shader.vertexShader
+        .replace("#include <begin_vertex>", "#include <begin_vertex>\nlampPoint = (lampFrame * vec4(transformed, 1.0)).xyz;");
+      const emission = {
+        head: "vec3(1.0,0.91,0.76)*lampHead",
+        brake: "vec3(1.0,0.025,0.008)*lampBrake",
+        running: "(lampPoint.z < 0.0 ? vec3(1.0,0.91,0.76)*lampHead : vec3(1.0,0.025,0.008)*lampBrake)",
+        indicator: "vec3(1.0,0.35,0.012)*(lampPoint.x < 0.0 ? lampLeft : lampRight)"
+      }[role];
+      shader.fragmentShader = "varying vec3 lampPoint; uniform float lampHead,lampBrake,lampLeft,lampRight;\n" + shader.fragmentShader
+        .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += " + emission + ";");
+    };
+  });
 }
 
 // Sample the actual bumper surface so each lens follows the car's taper.
@@ -1195,10 +1236,15 @@ const Drive = {
     if (ui("spd")) ui("spd").textContent = Math.round(kmh);
     const bL = (ctl.sigL || ctl.hazard) && on, bR = (ctl.sigR || ctl.hazard) && on;
     ui("tlL")?.classList.toggle("on", bL); ui("tlR")?.classList.toggle("on", bR); ui("bHaz")?.classList.toggle("blink", ctl.hazard && on);
-    const lamps = this.carObj.indicators;
-    lamps.L.emissiveIntensity = bL ? 3 : 0;
-    lamps.R.emissiveIntensity = bR ? 3 : 0;
-    if (this.carObj.importedLamps) { lamps.L.visible = bL; lamps.R.visible = bR; }
+    const native = this.carObj.nativeLamps;
+    if (native) {
+      native.left.value = bL ? 3 : 0; native.right.value = bR ? 3 : 0;
+    } else {
+      const lamps = this.carObj.indicators;
+      lamps.L.emissiveIntensity = bL ? 3 : 0;
+      lamps.R.emissiveIntensity = bR ? 3 : 0;
+      if (this.carObj.importedLamps) { lamps.L.visible = bL; lamps.R.visible = bR; }
+    }
     if ((this.mapT = (this.mapT || 0) + 1) % 3 === 0) this.drawMap();
     ui("tlB")?.classList.toggle("on", brakeV > 0.1 || ctl.gear === "P");
     ui("tlS")?.classList.toggle("on", !ctl.belt && (on || Math.abs(c.v) < 0.3));
@@ -1210,11 +1256,16 @@ const Drive = {
     const c = this.car, o = this.carObj, s = this.spec, r = this.renderer;
     o.position.set(c.x, c.y, c.z); o.rotation.set(0, 0, 0); o.rotateY(-c.h); o.rotateX(c.pitch || 0);
     o.wheels.forEach(w => { if (w.front) w.rotation.y = -Math.atan2(s.wb * Math.sin(c.steer), s.wb * Math.cos(c.steer) - w.position.x * Math.sin(c.steer)); w.children.forEach(m => m.rotation.x -= c.v * dt / (w.radius || 0.31)); });
-    o.brake.emissiveIntensity = (this.brakeV || 0) > 0.1 ? 1.4 : 0.05;
+    if (o.nativeLamps) {
+      o.nativeLamps.head.value = this.lampsOn ? 2.5 : 0;
+      o.nativeLamps.brake.value = this.brakeV > 0.1 ? 1.4 : 0;
+    } else {
+      o.brake.emissiveIntensity = this.brakeV > 0.1 ? 1.4 : 0.05;
+      o.head.emissiveIntensity = this.lampsOn ? 2.5 : 0.08;
+    }
     if (this.hood) { this.hood.position.set(c.x, c.y + 0.86, c.z); this.hood.rotation.set(0, 0, 0); this.hood.rotateY(-c.h); this.hood.rotateX(c.pitch || 0); }
     const [fx, fz] = this.fwd(), rx = -fz, rz = fx, cam = this.camera, P = (f, rr, up) => new THREE.Vector3(c.x + fx * f + rx * rr, c.y + up, c.z + fz * f + rz * rr);
     if (o.importedLamps) { o.head.visible = !!this.lampsOn; o.brake.visible = this.brakeV > 0.1; }
-    o.head.emissiveIntensity = this.lampsOn ? 2.5 : 0.08;
     for (const { side, light } of this.lowBeams) {
       light.visible = !!this.lampsOn;
       if (!light.visible) continue;
