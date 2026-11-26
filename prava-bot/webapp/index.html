@@ -433,14 +433,14 @@ const Nav = {
     this.tab = t; scrollTo(0, 0); ({ learn: () => Learn.show(), practice: practiceView, rating: () => Rating.show(), profile: profileView })[t]();
     // imtihon/avtodromdan keyin ⚡ va 🔥 yangilansin
     api("/api/game").then(g => { const ch = JSON.stringify([ME.xp, ME.streak, ME.today]); ME = { ...ME, ...g };
-      if (ch !== JSON.stringify([ME.xp, ME.streak, ME.today]) && this.tab === t && t !== "rating") home(); }).catch(() => {});
+      if (ch !== JSON.stringify([ME.xp, ME.streak, ME.today]) && this.tab === t && t !== "rating" && app.firstElementChild?.classList.contains("tabview") && !window.Drive?.run) home(); }).catch(() => {});
   },
   draw() {
     document.querySelector("#nav .in").innerHTML = this.tabs.map(([k, i, l]) =>
       `<button class="${k === this.tab ? "on" : ""}" onclick="Nav.go('${k}')"><i>${ic(i)}</i>${l}</button>`).join("");
   },
 };
-function home() { Nav.go(Nav.tab); }
+function home() { if (!ME) return load(); Nav.go(Nav.tab); }
 // pastki menyu faqat asosiy 4 ekranda ko'rinadi (test, avtodrom va boshqa ekranlarda yashiriladi)
 new MutationObserver(() => {
   const on = !!app.firstElementChild?.classList.contains("tabview");
@@ -1179,7 +1179,7 @@ function carSelect() {
     ${Object.entries(CARS).map(([id, c]) => `<button class="tile" onclick="Drive.start('${id}')">
       <span class="ic" style="width:34px;height:22px;border-radius:6px;background:#${c.color.toString(16).padStart(6, "0")};border:1px solid #888"></span>
       <div><b>${c.name}${c.model ? " · 3D model" : ""}</b><span>${c.len.toFixed(2)} × ${c.wid.toFixed(2)} m · ${{ sedan: "sedan", hatch: "xetchbek", van: "miniven" }[c.type]}</span></div></button>`).join("")}
-    <div class="explain">${ic("gauge")} <b>Boshqaruv — haqiqiy mashinadek:</b> chapda <b>TORMOZ</b> va <b>GAZ</b> pedallari (qanchalik pastroq bossangiz, shunchalik kuchli), o'ngda rul g'ildiragi (barmoq bilan aylantiring). Avtomat uzatma: <b>P</b> — turish, <b>R</b> — orqaga, <b>N</b> — neytral, <b>D</b> — oldinga; almashtirish uchun to'xtab, tormozni bosib turing. Kamar tugmasi — xavfsizlik kamari (YHQ 9-band: harakatdan oldin taqiladi), ⬅ ➡ — burilish chiroqlari (YHQ 45-band), uchburchak — avariya chirog'i, ko'zgu tugmasi — yon ko'zgular, kamera — orqadan / kabina / tepadan ko'rinish. O'ng yuqorida — qolgan vaqt va jonli xarita.
+    <div class="explain">${ic("gauge")} <b>Boshqaruv — haqiqiy mashinadek:</b> chapda <b>TORMOZ</b> va <b>GAZ</b> pedallari (qanchalik pastroq bossangiz, shunchalik kuchli), o'ngda rul g'ildiragi (barmoq bilan aylantiring). Avtomat uzatma: <b>P</b> — turish, <b>R</b> — orqaga, <b>N</b> — neytral, <b>D</b> — oldinga; almashtirish uchun to'xtab, tormozni bosib turing. Kamar tugmasi — xavfsizlik kamari (YHQ 9-band: harakatdan oldin taqiladi), ⬅ ➡ — burilish chiroqlari (YHQ 45-band), uchburchak — avariya chirog'i, ko'zgu tugmasi — yon ko'zgular, kamera — orqadan / kabinadan / tepadan / old-yon tomondan ko‘rinish. O'ng yuqorida — qolgan vaqt va jonli xarita.
       Avtodrom faqat gorizontal (yotiq) ekranda ishlaydi. Kompyuterda: ↑ gaz, ↓ tormoz, ← → rul, P R N D, Q/E povorotnik, B kamar.</div>
     <button class="btn ghost" onclick="home()">Orqaga</button>
     <p class="noalif" style="font-size:12px">3D modellar (CC BY 4.0): Gentra — uzb_rx7, Malibu 2022 — slavanik24250794, Damas — own.guest,
@@ -1250,17 +1250,24 @@ function drawDriveMap(log) {
     lastA = g.a; lastX = g.x; lastRadius = g.d; Drive.ctl.wheel = Math.max(-540, Math.min(540, Drive.ctl.wheel + d)); };
   const up = e => { if (e.pointerId !== pid) return; pid = null; lastA = null; Drive.ctl.touch = false; };
   // hodisalar oynaning o'zida ham tinglanadi — barmoq rul tashqarisiga chiqsa ham ishlaydi
+  box.addEventListener("lostpointercapture", up);
   addEventListener("pointermove", move, { passive: false }); addEventListener("pointerup", up); addEventListener("pointercancel", up);
   // o'yin ekranida sahifa siljimasin va Telegram oynasi pastga tortilmasin
   document.getElementById("game").addEventListener("touchmove", e => e.preventDefault(), { passive: false });
 }
 for (const [id, key] of [["pBrake", "brake"], ["pGas", "gas"]]) {
   const p = document.getElementById(id);
+  let pointer = null;
   const set = e => { const r = p.getBoundingClientRect(); Drive.ctl[key] = Math.max(0.25, Math.min(1, 0.25 + (e.clientY - r.top) / r.height * 0.9)); };
-  p.addEventListener("pointerdown", e => { e.preventDefault(); p.setPointerCapture(e.pointerId); set(e); p.classList.add("on"); });
-  p.addEventListener("pointermove", e => { if (Drive.ctl[key] > 0) set(e); });
-  const off = () => { Drive.ctl[key] = 0; p.classList.remove("on"); };
-  addEventListener("drive-input-reset", off);
+  p.addEventListener("pointerdown", e => {
+    e.preventDefault();
+    if (pointer !== null || !Drive.run || Drive.paused) return;
+    pointer = e.pointerId; p.setPointerCapture(pointer); set(e); p.classList.add("on");
+  });
+  p.addEventListener("pointermove", e => { if (e.pointerId === pointer) set(e); });
+  const reset = () => { pointer = null; Drive.ctl[key] = 0; p.classList.remove("on"); };
+  const off = e => { if (e.pointerId === pointer) reset(); };
+  addEventListener("drive-input-reset", reset);
   p.addEventListener("lostpointercapture", off);
   p.addEventListener("pointerup", off); p.addEventListener("pointercancel", off);
 }
@@ -1272,14 +1279,12 @@ for (const [id, key] of [["pBrake", "brake"], ["pGas", "gas"]]) {
 });
 document.querySelectorAll("#gearbox button").forEach(b => b.addEventListener("pointerdown", e => { e.preventDefault(); Drive.setGear(b.dataset.g); }));
 { const h = document.getElementById("bHorn");
-  h.addEventListener("pointerdown", e => { e.preventDefault(); Drive.horn(true); }); h.addEventListener("pointerup", () => Drive.horn(false)); h.addEventListener("pointercancel", () => Drive.horn(false)); }
+  h.addEventListener("pointerdown", e => { e.preventDefault(); h.setPointerCapture(e.pointerId); Drive.horn(true); }); h.addEventListener("pointerup", () => Drive.horn(false)); h.addEventListener("pointercancel", () => Drive.horn(false)); h.addEventListener("lostpointercapture", () => Drive.horn(false)); }
 // klaviatura: ↑ gaz, ↓/probel tormoz, ← → rul, P R N D uzatma, Q/E povorotnik, H signal, C kamera
-const KEYS = { ArrowLeft: "left", ArrowRight: "right" };
+const KEYS = new Map([["ArrowLeft", "left"], ["ArrowRight", "right"], ["ArrowUp", "accelerator"], ["ArrowDown", "brake"], [" ", "spaceBrake"]]);
 addEventListener("keydown", e => {
-  if (!Drive.run || Drive.paused) return;
-  if (KEYS[e.key]) Drive.keys[KEYS[e.key]] = true;
-  else if (e.key === "ArrowUp") Drive.ctl.gas = 1;
-  else if (e.key === "ArrowDown" || e.key === " ") Drive.ctl.brake = 1;
+  if (!window.Drive?.run || Drive.paused) return;
+  if (KEYS.has(e.key)) { e.preventDefault(); Drive.keys[KEYS.get(e.key)] = true; }
   else if ("prndPRND".includes(e.key) && e.key.length === 1) Drive.setGear(e.key.toUpperCase());
   else if (e.key === "q" || e.key === "e") { if (!e.repeat) Drive.signal(e.key === "q" ? "L" : "R"); }
   else if (e.key === "h") Drive.horn(true);
@@ -1287,9 +1292,8 @@ addEventListener("keydown", e => {
   else if (e.key === "c" && !e.repeat) Drive.toggleCam();
 });
 addEventListener("keyup", e => {
-  if (KEYS[e.key]) Drive.keys[KEYS[e.key]] = false;
-  else if (e.key === "ArrowUp") Drive.ctl.gas = 0;
-  else if (e.key === "ArrowDown" || e.key === " ") Drive.ctl.brake = 0;
+  if (!window.Drive?.run || Drive.paused) return;
+  if (KEYS.has(e.key)) { e.preventDefault(); Drive.keys[KEYS.get(e.key)] = false; }
   else if (e.key === "h") Drive.horn(false);
 });
 

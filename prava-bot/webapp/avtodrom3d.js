@@ -18,7 +18,33 @@ export const CARS = {
 
 const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
 const modelCache = {};
-function loadModel(name) { return modelCache[name] ||= loader.loadAsync(`models/${name}.glb`).then(g => g.scene).catch(error => { delete modelCache[name]; throw error; }); }
+const modelResources = new WeakSet();
+function loadModel(name) {
+  return modelCache[name] ||= loader.loadAsync(`models/${name}.glb`).then(({ scene }) => {
+    scene.traverse(node => {
+      if (node.geometry) modelResources.add(node.geometry);
+      for (const material of [].concat(node.material || [])) modelResources.add(material);
+    });
+    return scene;
+  }).catch(error => { delete modelCache[name]; throw error; });
+}
+
+// Imported models and sign textures are reused across sessions.
+function removeSessionObject(scene, root) {
+  if (!root) return;
+  scene.remove(root);
+  const resources = new Set(), signs = new Set(Object.values(signTex));
+  root.traverse(node => {
+    if (node.isInstancedMesh) node.dispose();
+    if (node.geometry && !modelResources.has(node.geometry)) resources.add(node.geometry);
+    for (const material of [].concat(node.material || [])) {
+      if (modelResources.has(material)) continue;
+      resources.add(material);
+      if (material.map && !signs.has(material.map)) resources.add(material.map);
+    }
+  });
+  for (const resource of resources) resource.dispose();
+}
 
 // 3D modelni yuklab, real uzunlikka masshtablaydi va g guruhiga joylaydi
 function attachModel(g, spec, src) {
@@ -818,7 +844,8 @@ const Drive = {
   keys: {}, run: false, camMode: 1, mirrorsOn: false, carId: "cobalt",
   ctl: { wheel: 0, touch: false, gas: 0, brake: 0, gear: "P", sigL: false, sigR: false, hazard: false, horn: false, belt: false },
   init() {
-    if (this.renderer) return;
+    if (this.hudCam) return;
+    this.renderer?.dispose();
     const cv = ui("cv");
     const r = this.renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true });
     r.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -875,6 +902,26 @@ const Drive = {
     }
   },
   async start(carId) {
+    if (this.starting || this.run) return;
+    this.starting = true;
+    try {
+      await this.startSession(carId);
+    } catch (error) {
+      console.error("Avtodrom", error);
+      this.run = false;
+      this.closePause();
+      this.loading(false);
+      this.leaveDisplay();
+      window.carSelect();
+      const message = document.createElement("p");
+      message.setAttribute("role", "alert");
+      message.textContent = "3D avtodrom ochilmadi. Yengil grafikani tanlab qayta urinib ko‘ring.";
+      ui("app").prepend(message);
+    } finally {
+      this.starting = false;
+    }
+  },
+  async startSession(carId) {
     if (carId) this.carId = carId;
     const tw = window.Telegram?.WebApp;
     if (tw?.isVersionAtLeast?.("8.0") && !tw.isFullscreen) {
@@ -893,13 +940,13 @@ const Drive = {
       await Promise.all(need.map(n => loadModel(n).catch(() => null).then(src => { if (n === spec.model) carSource = src; this.loading(0.3 + 0.4 * (++done / need.length)); }))); }
     await tick();
     const spec = CARS[this.carId];
-    if (this.course) { this.scene.remove(this.course.root); this.course.root.traverse(o => { o.geometry?.dispose(); o.material?.map?.dispose?.(); }); }
+    removeSessionObject(this.scene, this.course?.root);
     this.course = makeCourse(spec); this.scene.add(this.course.root);
-    if (this.carObj) this.scene.remove(this.carObj);
+    removeSessionObject(this.scene, this.carObj);
     this.carObj = carMesh(spec, carSource); this.cameraReady = false; this.scene.add(this.carObj); this.spec = spec;
     this.carObj.traverse(o => { if (o.isMesh) o.castShadow = true; });
     // kabinadan ko'rinadigan kapot
-    if (this.hood) this.scene.remove(this.hood);
+    removeSessionObject(this.scene, this.hood);
     this.hood = null;
     if (spec.type !== "van") {
       // kapot: oldinga torayib, pastga egilgan sirt (haydovchi o'rnidan ko'rinadigan qismi)
@@ -939,10 +986,10 @@ const Drive = {
     this.checkOrient();
     if (document.hidden) this.pause();
     if (!this.paused) requestAnimationFrame(t => this.loop(t, gen));
-    await tick(); await tick(); this.loading(1); setTimeout(() => this.loading(false), 250);
+    await tick(); await tick(); this.loading(false);
   },
   resize() {
-    if (!this.renderer) return;
+    if (!this.hudCam || ui("game").style.display !== "block") return;
     const G = ui("game"), w = G.clientWidth || innerWidth, h = G.clientHeight || innerHeight;
     this.renderer.setSize(w, h, false); ui("cv").style.width = w + "px"; ui("cv").style.height = h + "px";
     this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
@@ -975,7 +1022,7 @@ const Drive = {
     this.mapImg = { cv, S };
   },
   drawMap() {
-    const m = ui("mmap"); if (!m || !this.mapImg) return; const g = m.getContext("2d"), r = devicePixelRatio || 1, w = m.clientWidth * r, h = m.clientHeight * r;
+    const m = ui("mmap"); if (!m || !this.mapImg) return; const g = m.getContext("2d"), r = devicePixelRatio || 1, w = Math.round(m.clientWidth * r), h = Math.round(m.clientHeight * r);
     if (m.width !== w || m.height !== h) { m.width = w; m.height = h; }
     const { cv, S } = this.mapImg, B = this.course.bounds, c = this.car, span = 100, k = w / span;   // ~70 m ko'rinadi
     g.fillStyle = "#2e5434"; g.fillRect(0, 0, w, h);
@@ -990,7 +1037,7 @@ const Drive = {
   setGear(g) {
     const c = this.ctl; if (!this.run || g === c.gear) return;
     if (Math.abs(this.car.v) > 0.3) return this.say("Uzatmani almashtirishdan oldin to'liq to'xtang");
-    if (c.brake < 0.2 && !this.keys.brake) return this.say("Uzatmani almashtirish uchun tormoz pedalini bosib turing");
+    if (c.brake < 0.2 && !this.keys.brake && !this.keys.spaceBrake) return this.say("Uzatmani almashtirish uchun tormoz pedalini bosib turing");
     c.gear = g; haptic("sel"); Sound.click(false); this.syncUI();
   },
   signal(side) {
@@ -1069,7 +1116,7 @@ const Drive = {
     for (const L of C.lights) L.show(this.t);
     // --- boshqaruv: sensorli rul/pedallar yoki (sinov va klaviatura uchun) keys ---
     if (k.gas || k.reverse) ctl.gear = k.reverse ? "R" : "D";
-    const gasV = Math.max(ctl.gas, k.gas || k.reverse ? 1 : 0), brakeV = Math.max(ctl.brake, k.brake ? 1 : 0);
+    const gasV = Math.max(ctl.gas, k.accelerator || k.gas || k.reverse ? 1 : 0), brakeV = Math.max(ctl.brake, k.brake || k.spaceBrake ? 1 : 0);
     if (k.left || k.right) ctl.wheel += (k.right ? 1 : -1) * 900 * dt;
     else if (!ctl.touch) ctl.wheel -= Math.sign(ctl.wheel) * Math.min(Math.abs(ctl.wheel), Math.min(1, Math.abs(c.v) / 4) * 300 * dt);   // harakatda rul o'zi qaytadi
     ctl.wheel = Math.max(-WHEEL_MAX, Math.min(WHEEL_MAX, ctl.wheel));
@@ -1214,8 +1261,8 @@ const Drive = {
       modName: practice ? this.course.mods[this.target].name : "" };
     window.Mist?.addDrive(this.log.map(x => x.why));
     window.Voice?.say([practice ? (passed ? "MOK" : "MFAIL") : passed ? "PASS" : "FAIL"]);
-    if (passed && !practice && window.api) { try { window.setMe(await window.api("/api/result", { kind: "drive", passed: true, time })); } catch (e) {} }
     window.showDriveResult?.(passed, reason, time, this.score, this.log, PASS_SCORE);
+    if (passed && !practice && window.api) { try { window.setMe(await window.api("/api/result", { kind: "drive", passed: true, time })); } catch (e) {} }
   },
   stop() { this.run = false; this.closePause(); this.releaseInputs(); Sound.silence(); window.Voice?.stop(); this.leaveDisplay(); window.home(); },
 };
