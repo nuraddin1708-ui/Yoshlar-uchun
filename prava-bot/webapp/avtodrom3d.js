@@ -363,7 +363,7 @@ function makeCourse(spec) {
   const sign = (f, u, v, types, back = false) => {
     const g = grp(f), s = new THREE.Group(); s.position.set(u, 0, -v); if (back) s.rotation.y = Math.PI; g.add(s);
     box(s, 0.07, 2.2 + 0.7 * (types.length - 1), 0.07, 0, 1.1 + 0.35 * (types.length - 1), 0, poleMat);
-    types.forEach((t, i) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.7), new THREE.MeshBasicMaterial({ map: signTexture(t), transparent: true }));
+    types.forEach((t, i) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.7), new THREE.MeshBasicMaterial({ map: signTexture(t), transparent: true, toneMapped: false }));
       m.position.set(0, 2.3 + 0.72 * (types.length - 1 - i), 0.05); s.add(m);
       const bk = new THREE.Mesh(new THREE.PlaneGeometry(0.66, 0.66), backMat); bk.rotation.y = Math.PI; bk.position.set(0, m.position.y, 0.03); s.add(bk); });
     return s;
@@ -787,16 +787,33 @@ function makeCourse(spec) {
   return { root, mods, lights, path, drivable, two, height, W, RW, start: { x: 0, z: D / 2 + 0.6, h: 0 }, bounds: { X0, Z0, w: cw / PX, h: ch / PX } };
 }
 
+function makeContactShadow(spec) {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 128;
+  const ctx = canvas.getContext("2d");
+  const shade = ctx.createRadialGradient(64, 64, 12, 64, 64, 64);
+  shade.addColorStop(0, "rgba(0,0,0,0.55)");
+  shade.addColorStop(0.65, "rgba(0,0,0,0.38)");
+  shade.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = shade; ctx.fillRect(0, 0, 128, 128);
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(spec.wid * 1.26, spec.len * 1.16),
+    new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(canvas), transparent: true,
+      depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.y = 0.024;
+  return mesh;
+}
+
 function buildWorld(scene) {
   // osmon (fizik modeldagi quyosh nuri tarqalishi)
   const sky = new Sky(); sky.scale.setScalar(900); scene.add(sky);
-  const sunDir = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(55), THREE.MathUtils.degToRad(200));
+  const sunDir = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(55), THREE.MathUtils.degToRad(110));
   Object.assign(sky.material.uniforms, {}); sky.material.uniforms.sunPosition.value.copy(sunDir);
-  sky.material.uniforms.turbidity.value = 6; sky.material.uniforms.rayleigh.value = 1.6;
+  sky.material.uniforms.turbidity.value = 2.4; sky.material.uniforms.rayleigh.value = 1.6;
   sky.material.uniforms.mieCoefficient.value = 0.004; sky.material.uniforms.mieDirectionalG.value = 0.8;
-  scene.fog = new THREE.Fog(0xc9dcea, 90, 260);
-  scene.add(new THREE.HemisphereLight(0xdfefff, 0x55703a, 0.75));
-  const sun = new THREE.DirectionalLight(0xfff4e0, 2.2); sun.castShadow = true;
+  scene.fog = new THREE.Fog(0xa8c6da, 130, 350);
+  scene.add(new THREE.HemisphereLight(0xdfefff, 0x48523d, 0.65));
+  const sun = new THREE.DirectionalLight(0xfff4e0, 1.8); sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -28, right: 28, top: 28, bottom: -28, near: 1, far: 120 });
   sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.03; sun.userData.dir = sunDir; scene.add(sun, sun.target);
   // o't (shovqinli tekstura)
@@ -890,7 +907,7 @@ const Drive = {
     const cv = ui("cv");
     const r = this.renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true });
     r.shadowMap.type = THREE.PCFSoftShadowMap;
-    r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 0.85;
+    r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 0.72;
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(60, 1, 0.05, 1200);
     this.world = buildWorld(this.scene);
@@ -900,7 +917,7 @@ const Drive = {
     environment.add(sky.clone());
     const probe = new THREE.PMREMGenerator(r);
     this.scene.environment = probe.fromScene(environment, 0, 0.1, 1600).texture;
-    this.scene.environmentIntensity = 0.45;
+    this.scene.environmentIntensity = 0.30;
     probe.dispose();
     this.lowBeams = [-1, 1].map(side => {
       const light = new THREE.SpotLight(0xffefd5, 32, 30, 0.43, 0.65, 1.4);
@@ -986,6 +1003,7 @@ const Drive = {
     removeSessionObject(this.scene, this.carObj);
     this.carObj = carMesh(spec, carSource); this.cameraReady = false; this.scene.add(this.carObj); this.spec = spec;
     this.carObj.traverse(o => { if (o.isMesh) o.castShadow = true; });
+    this.carObj.add(makeContactShadow(spec));
     // kabinadan ko'rinadigan kapot
     removeSessionObject(this.scene, this.hood);
     this.hood = null;
