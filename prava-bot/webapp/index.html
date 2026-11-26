@@ -87,6 +87,10 @@
     left: var(--tg-safe-area-inset-left, 0px); right: var(--tg-safe-area-inset-right, 0px); box-shadow: 0 0 0 100vmax #0f1720; container-type: size; }
   #gLoad, #gRot { position: absolute; inset: 0; z-index: 50; display: none; align-items: center; justify-content: center; background: #0f1720; color: #fff; text-align: center; }
   #gLoad.on, #gRot.on { display: flex; }
+  #bLamps[aria-pressed="true"] { color: #ffe595; background: #544721; }
+  #drivePause { color: white; background: #172431; border: 1px solid #526273; border-radius: 16px; max-width: min(90vw, 28rem); }
+  #drivePause::backdrop { background: rgba(5, 12, 18, .8); }
+  #drivePause button { padding: 10px 16px; border-radius: 8px; cursor: pointer; }
   .gl-box { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 20px; font-size: 15px; }
   .gl-box b { font-size: 18px; } .gl-box span { opacity: .7; font-size: 14px; }
   .gl-bar { width: min(60cqw, 280px); height: 8px; border-radius: 8px; background: rgba(255,255,255,.15); overflow: hidden; }
@@ -341,9 +345,15 @@
   <div id="gLoad"><div class="gl-box"><div class="gl-car"></div><b>Avtodrom yuklanmoqda</b><div class="gl-bar"><i id="gLoadBar"></i></div><span id="gLoadTxt">0%</span></div></div>
   <!-- faqat gorizontal: telefon tik turganda -->
   <div id="gRot"><div class="gl-box"><div class="gr-phone"></div><b>Telefonni yotiq holatga o'giring</b><span>Avtodrom faqat gorizontal ekranda ishlaydi</span></div></div>
+  <dialog id="drivePause" aria-labelledby="pauseTitle" oncancel="event.preventDefault(); Drive.resume()">
+    <div class="gl-box"><b id="pauseTitle">Haydash to‘xtatildi</b><span id="pauseHint">Vaqt va ball saqlandi.</span>
+      <button id="resumeDrive" autofocus onclick="Drive.resume()">Davom etish</button>
+      <button onclick="Drive.stop()">Avtodromdan chiqish</button></div>
+  </dialog>
   <!-- yuqori chap: menyu va sozlamalar -->
-  <div class="gtop gl"><button class="ctlb rb" onclick="Drive.stop(true)" title="Chiqish" data-ic="log-out"></button>
+  <div class="gtop gl"><button class="ctlb rb" onclick="Drive.pause()" title="Pauza" aria-label="Pauza">Ⅱ</button>
     <button class="ctlb rb" onclick="Drive.toggleSound()" id="bSnd" title="Ovoz" data-ic="volume-2"></button>
+    <button class="ctlb rb" id="bLamps" onclick="Drive.toggleLamps()" title="Yaqin faralar" aria-label="Yaqin faralar" aria-pressed="false">☼</button>
     <span class="gpill"><span id="hStep">1/12</span> · <span id="hPen">Ball: 100</span></span></div>
   <!-- yuqori o'ng: vaqt va jonli xarita -->
   <div class="gtop gr"><span class="gpill"><span data-ic="timer"></span> <b id="hTime">5:00</b></span><canvas id="mmap"></canvas></div>
@@ -368,8 +378,9 @@
     <button class="ctlb rb big" onclick="Drive.toggleCam()" title="Kamera" data-ic="camera"></button></div>
   <div class="sigs"><button class="ctlb rb big" id="bSigL" data-ic="arrow-left"></button><button class="ctlb rb big" id="bSigR" data-ic="arrow-right"></button></div>
   <div id="wheelBox"><svg id="wheel" viewBox="0 0 200 200">
-    <circle cx="100" cy="100" r="88" fill="none" stroke="#1d1f23" stroke-width="20"/>
-    <circle cx="100" cy="100" r="88" fill="none" stroke="#3b3f46" stroke-width="3" stroke-dasharray="6 10"/>
+    <defs><linearGradient id="wheelLeather" x2=".3" y2="1"><stop stop-color="#62676b"/><stop offset=".35" stop-color="#292d30"/><stop offset="1" stop-color="#101315"/></linearGradient></defs>
+    <circle cx="100" cy="100" r="88" fill="none" stroke="url(#wheelLeather)" stroke-width="20"/>
+    <circle cx="100" cy="100" r="88" fill="none" stroke="#3b3f46" stroke-width="3" stroke-dasharray="2 6"/>
     <rect x="94" y="10" width="12" height="20" rx="3" fill="#ffd54f"/>
     <path d="M22 108 Q100 128 178 108 L178 120 Q100 140 22 120 Z" fill="#2a2d33"/>
     <path d="M88 120 L80 182 L120 182 L112 120 Z" fill="#2a2d33"/>
@@ -422,14 +433,14 @@ const Nav = {
     this.tab = t; scrollTo(0, 0); ({ learn: () => Learn.show(), practice: practiceView, rating: () => Rating.show(), profile: profileView })[t]();
     // imtihon/avtodromdan keyin ⚡ va 🔥 yangilansin
     api("/api/game").then(g => { const ch = JSON.stringify([ME.xp, ME.streak, ME.today]); ME = { ...ME, ...g };
-      if (ch !== JSON.stringify([ME.xp, ME.streak, ME.today]) && this.tab === t && t !== "rating") home(); }).catch(() => {});
+      if (ch !== JSON.stringify([ME.xp, ME.streak, ME.today]) && this.tab === t && t !== "rating" && app.firstElementChild?.classList.contains("tabview") && !window.Drive?.run) home(); }).catch(() => {});
   },
   draw() {
     document.querySelector("#nav .in").innerHTML = this.tabs.map(([k, i, l]) =>
       `<button class="${k === this.tab ? "on" : ""}" onclick="Nav.go('${k}')"><i>${ic(i)}</i>${l}</button>`).join("");
   },
 };
-function home() { Nav.go(Nav.tab); }
+function home() { if (!ME) return load(); Nav.go(Nav.tab); }
 // pastki menyu faqat asosiy 4 ekranda ko'rinadi (test, avtodrom va boshqa ekranlarda yashiriladi)
 new MutationObserver(() => {
   const on = !!app.firstElementChild?.classList.contains("tabview");
@@ -1149,6 +1160,7 @@ window.setMe = x => { ME = { ...ME, ...x }; };
 function carSelect() {
   if (window.Drive && Drive.opts && Drive.opts.instr === false && lsGet("instr") === "1") Drive.opts.instr = true;
   if (!window.Drive) { app.innerHTML = `<p>3D avtodrom yuklanmoqda...</p>`; return setTimeout(carSelect, 400); }
+  Drive.opts.light = lsGet("driveLight") === "1";
   app.innerHTML = `
     <h1>3D avtodrom</h1>
     <div class="card"><h3>${ic("settings")} Rejim</h3>
@@ -1156,7 +1168,9 @@ function carSelect() {
         <button class="${Drive.opts.only ? "on" : ""}" onclick="Drive.opts.only=Drive.opts.only||'box';carSelect()">Alohida mashq</button></div>
       ${Drive.opts.only ? `<div class="mgrid">${MOD_LIST.map(([id, n], i) => `<button class="${Drive.opts.only === id ? "on" : ""}" onclick="Drive.opts.only='${id}';carSelect()"><b>${i + 1}</b>${n}</button>`).join("")}</div>` : ""}
       <label style="display:flex;gap:10px;align-items:center;margin-top:10px"><input type="checkbox" style="width:20px;height:20px" ${Drive.opts.instr ? "checked" : ""}
-        onchange="Drive.opts.instr=this.checked;lsSet('instr',this.checked?1:0)"><span><b>Instruktor rejimi</b> — har mashq oldidan maslahat beradi va ovozli ko'rsatma o'qiydi</span></label></div>
+        onchange="Drive.opts.instr=this.checked;lsSet('instr',this.checked?1:0)"><span><b>Instruktor rejimi</b> — har mashq oldidan maslahat beradi va ovozli ko'rsatma o'qiydi</span></label>
+      <label style="display:flex;gap:10px;align-items:center;margin-top:10px"><input type="checkbox" style="width:20px;height:20px" ${Drive.opts.light ? "checked" : ""}
+        onchange="Drive.opts.light=this.checked;lsSet('driveLight',this.checked?1:0)"><span><b>Yengil grafika</b> — telefon sekin ishlasa, soyalarni o‘chirib, tasvir aniqligini pasaytiradi.</span></label></div>
     <p>Mashinani tanlang. "B" toifa avtodromi IIV 27-son buyrug'idagi (2024) talablar bo'yicha qurilgan: 12 ta mashq rasmiy ketma-ketlikda,
       yo'laklar o'lchami tanlangan mashinaning uzunligi va kengligiga qarab hisoblanadi.</p>
     <div class="explain">${ic("list-checks")} <b>Mashqlar:</b> 1) START; 2) piyodalar o'tish joyi; 3) estakada; 4) 90° burilishlar; 5) tor joyda qayrilib olish (boks);
@@ -1165,7 +1179,7 @@ function carSelect() {
     ${Object.entries(CARS).map(([id, c]) => `<button class="tile" onclick="Drive.start('${id}')">
       <span class="ic" style="width:34px;height:22px;border-radius:6px;background:#${c.color.toString(16).padStart(6, "0")};border:1px solid #888"></span>
       <div><b>${c.name}${c.model ? " · 3D model" : ""}</b><span>${c.len.toFixed(2)} × ${c.wid.toFixed(2)} m · ${{ sedan: "sedan", hatch: "xetchbek", van: "miniven" }[c.type]}</span></div></button>`).join("")}
-    <div class="explain">${ic("gauge")} <b>Boshqaruv — haqiqiy mashinadek:</b> chapda <b>TORMOZ</b> va <b>GAZ</b> pedallari (qanchalik pastroq bossangiz, shunchalik kuchli), o'ngda rul g'ildiragi (barmoq bilan aylantiring). Avtomat uzatma: <b>P</b> — turish, <b>R</b> — orqaga, <b>N</b> — neytral, <b>D</b> — oldinga; almashtirish uchun to'xtab, tormozni bosib turing. Kamar tugmasi — xavfsizlik kamari (YHQ 9-band: harakatdan oldin taqiladi), ⬅ ➡ — burilish chiroqlari (YHQ 45-band), uchburchak — avariya chirog'i, ko'zgu tugmasi — yon ko'zgular, kamera — orqadan / kabina / tepadan ko'rinish. O'ng yuqorida — qolgan vaqt va jonli xarita.
+    <div class="explain">${ic("gauge")} <b>Boshqaruv — haqiqiy mashinadek:</b> chapda <b>TORMOZ</b> va <b>GAZ</b> pedallari (qanchalik pastroq bossangiz, shunchalik kuchli), o'ngda rul g'ildiragi (barmoq bilan aylantiring). Avtomat uzatma: <b>P</b> — turish, <b>R</b> — orqaga, <b>N</b> — neytral, <b>D</b> — oldinga; almashtirish uchun to'xtab, tormozni bosib turing. Kamar tugmasi — xavfsizlik kamari (YHQ 9-band: harakatdan oldin taqiladi), ⬅ ➡ — burilish chiroqlari (YHQ 45-band), uchburchak — avariya chirog'i, ko'zgu tugmasi — yon ko'zgular, kamera — orqadan / kabinadan / tepadan / old-yon tomondan ko‘rinish. O'ng yuqorida — qolgan vaqt va jonli xarita.
       Avtodrom faqat gorizontal (yotiq) ekranda ishlaydi. Kompyuterda: ↑ gaz, ↓ tormoz, ← → rul, P R N D, Q/E povorotnik, B kamar.</div>
     <button class="btn ghost" onclick="home()">Orqaga</button>
     <p class="noalif" style="font-size:12px">3D modellar (CC BY 4.0): Gentra — uzb_rx7, Malibu 2022 — slavanik24250794, Damas — own.guest,
@@ -1224,27 +1238,37 @@ function drawDriveMap(log) {
 }
 { // rul: barmoq qayerda bo'lsa ham (rul tashqarisiga chiqsa ham) boshqaruv uzilmaydi.
   // Markazdan uzoqda — aylantirish burchagi, markazga yaqin — gorizontal surish (burchak bu yerda beqaror).
-  const box = document.getElementById("wheelBox"); let pid = null, lastA = null, lastX = 0;
+  const box = document.getElementById("wheelBox"); let pid = null, lastA = null, lastX = 0, lastRadius = 0;
+  addEventListener("drive-input-reset", () => { pid = null; lastA = null; });
   const geo = e => { const r = box.getBoundingClientRect(), dx = e.clientX - r.left - r.width / 2, dy = e.clientY - r.top - r.height / 2;
     return { a: Math.atan2(dy, dx) * 180 / Math.PI, d: Math.hypot(dx, dy) / (r.width / 2), x: e.clientX }; };
   box.addEventListener("pointerdown", e => { e.preventDefault(); if (pid !== null) return; pid = e.pointerId; try { box.setPointerCapture(pid); } catch (x) {}
-    const g = geo(e); lastA = g.a; lastX = g.x; Drive.ctl.touch = true; });
+    const g = geo(e); lastA = g.a; lastX = g.x; lastRadius = g.d; Drive.ctl.touch = true; });
   const move = e => { if (e.pointerId !== pid) return; e.preventDefault(); const g = geo(e); let d;
-    if (g.d > 0.35) { d = g.a - lastA; if (d > 180) d -= 360; if (d < -180) d += 360; d = Math.max(-40, Math.min(40, d)); }
-    else d = (g.x - lastX) * 2.2;
-    lastA = g.a; lastX = g.x; Drive.ctl.wheel = Math.max(-540, Math.min(540, Drive.ctl.wheel + d)); };
+    if (g.d > 0.35 && lastRadius > 0.35) { d = g.a - lastA; if (d > 180) d -= 360; if (d < -180) d += 360; d = Math.max(-40, Math.min(40, d)); }
+    else d = Math.max(-40, Math.min(40, (g.x - lastX) * 2.2));
+    lastA = g.a; lastX = g.x; lastRadius = g.d; Drive.ctl.wheel = Math.max(-540, Math.min(540, Drive.ctl.wheel + d)); };
   const up = e => { if (e.pointerId !== pid) return; pid = null; lastA = null; Drive.ctl.touch = false; };
   // hodisalar oynaning o'zida ham tinglanadi — barmoq rul tashqarisiga chiqsa ham ishlaydi
+  box.addEventListener("lostpointercapture", up);
   addEventListener("pointermove", move, { passive: false }); addEventListener("pointerup", up); addEventListener("pointercancel", up);
   // o'yin ekranida sahifa siljimasin va Telegram oynasi pastga tortilmasin
   document.getElementById("game").addEventListener("touchmove", e => e.preventDefault(), { passive: false });
 }
 for (const [id, key] of [["pBrake", "brake"], ["pGas", "gas"]]) {
   const p = document.getElementById(id);
+  let pointer = null;
   const set = e => { const r = p.getBoundingClientRect(); Drive.ctl[key] = Math.max(0.25, Math.min(1, 0.25 + (e.clientY - r.top) / r.height * 0.9)); };
-  p.addEventListener("pointerdown", e => { e.preventDefault(); p.setPointerCapture(e.pointerId); set(e); p.classList.add("on"); });
-  p.addEventListener("pointermove", e => { if (Drive.ctl[key] > 0) set(e); });
-  const off = () => { Drive.ctl[key] = 0; p.classList.remove("on"); };
+  p.addEventListener("pointerdown", e => {
+    e.preventDefault();
+    if (pointer !== null || !Drive.run || Drive.paused) return;
+    pointer = e.pointerId; p.setPointerCapture(pointer); set(e); p.classList.add("on");
+  });
+  p.addEventListener("pointermove", e => { if (e.pointerId === pointer) set(e); });
+  const reset = () => { pointer = null; Drive.ctl[key] = 0; p.classList.remove("on"); };
+  const off = e => { if (e.pointerId === pointer) reset(); };
+  addEventListener("drive-input-reset", reset);
+  p.addEventListener("lostpointercapture", off);
   p.addEventListener("pointerup", off); p.addEventListener("pointercancel", off);
 }
 // Povorotnik va kamar: "click" emas, "pointerdown" — telefonda boshqa barmoq pedalni bosib turganda ham ishlaydi
@@ -1255,14 +1279,12 @@ for (const [id, key] of [["pBrake", "brake"], ["pGas", "gas"]]) {
 });
 document.querySelectorAll("#gearbox button").forEach(b => b.addEventListener("pointerdown", e => { e.preventDefault(); Drive.setGear(b.dataset.g); }));
 { const h = document.getElementById("bHorn");
-  h.addEventListener("pointerdown", e => { e.preventDefault(); Drive.horn(true); }); h.addEventListener("pointerup", () => Drive.horn(false)); h.addEventListener("pointercancel", () => Drive.horn(false)); }
+  h.addEventListener("pointerdown", e => { e.preventDefault(); h.setPointerCapture(e.pointerId); Drive.horn(true); }); h.addEventListener("pointerup", () => Drive.horn(false)); h.addEventListener("pointercancel", () => Drive.horn(false)); h.addEventListener("lostpointercapture", () => Drive.horn(false)); }
 // klaviatura: ↑ gaz, ↓/probel tormoz, ← → rul, P R N D uzatma, Q/E povorotnik, H signal, C kamera
-const KEYS = { ArrowLeft: "left", ArrowRight: "right" };
+const KEYS = new Map([["ArrowLeft", "left"], ["ArrowRight", "right"], ["ArrowUp", "accelerator"], ["ArrowDown", "brake"], [" ", "spaceBrake"]]);
 addEventListener("keydown", e => {
-  if (!Drive.run) return;
-  if (KEYS[e.key]) Drive.keys[KEYS[e.key]] = true;
-  else if (e.key === "ArrowUp") Drive.ctl.gas = 1;
-  else if (e.key === "ArrowDown" || e.key === " ") Drive.ctl.brake = 1;
+  if (!window.Drive?.run || Drive.paused) return;
+  if (KEYS.has(e.key)) { e.preventDefault(); Drive.keys[KEYS.get(e.key)] = true; }
   else if ("prndPRND".includes(e.key) && e.key.length === 1) Drive.setGear(e.key.toUpperCase());
   else if (e.key === "q" || e.key === "e") { if (!e.repeat) Drive.signal(e.key === "q" ? "L" : "R"); }
   else if (e.key === "h") Drive.horn(true);
@@ -1270,9 +1292,8 @@ addEventListener("keydown", e => {
   else if (e.key === "c" && !e.repeat) Drive.toggleCam();
 });
 addEventListener("keyup", e => {
-  if (KEYS[e.key]) Drive.keys[KEYS[e.key]] = false;
-  else if (e.key === "ArrowUp") Drive.ctl.gas = 0;
-  else if (e.key === "ArrowDown" || e.key === " ") Drive.ctl.brake = 0;
+  if (!window.Drive?.run || Drive.paused) return;
+  if (KEYS.has(e.key)) { e.preventDefault(); Drive.keys[KEYS.get(e.key)] = false; }
   else if (e.key === "h") Drive.horn(false);
 });
 

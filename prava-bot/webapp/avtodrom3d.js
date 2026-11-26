@@ -18,25 +18,64 @@ export const CARS = {
 
 const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
 const modelCache = {};
-function loadModel(name) { return modelCache[name] ||= loader.loadAsync(`models/${name}.glb`).then(g => g.scene); }
+const modelResources = new WeakSet();
+function loadModel(name) {
+  return modelCache[name] ||= loader.loadAsync(`models/${name}.glb`).then(({ scene }) => {
+    scene.traverse(node => {
+      if (node.geometry) modelResources.add(node.geometry);
+      for (const material of [].concat(node.material || [])) modelResources.add(material);
+    });
+    return scene;
+  }).catch(error => { delete modelCache[name]; throw error; });
+}
+
+// Imported models and sign textures are reused across sessions.
+function removeSessionObject(scene, root) {
+  if (!root) return;
+  scene.remove(root);
+  const resources = new Set(), signs = new Set(Object.values(signTex));
+  root.traverse(node => {
+    if (node.isInstancedMesh) node.dispose();
+    if (node.geometry && !modelResources.has(node.geometry)) resources.add(node.geometry);
+    for (const material of [].concat(node.material || [])) {
+      if (modelResources.has(material)) continue;
+      resources.add(material);
+      if (material.map && !signs.has(material.map)) resources.add(material.map);
+    }
+  });
+  for (const resource of resources) resource.dispose();
+}
 
 // 3D modelni yuklab, real uzunlikka masshtablaydi va g guruhiga joylaydi
-function attachModel(g, spec) {
-  loadModel(spec.model).then(src => {
-    const o = src.clone(true), piv = new THREE.Group();
-    piv.add(o); piv.rotation.y = spec.yaw; piv.updateMatrixWorld(true);
-    const box = new THREE.Box3().setFromObject(piv), size = box.getSize(new THREE.Vector3());
-    const k = spec.len / Math.max(size.x, size.z); piv.scale.setScalar(k); piv.updateMatrixWorld(true);
-    const b2 = new THREE.Box3().setFromObject(piv), c = b2.getCenter(new THREE.Vector3());
-    piv.position.set(-c.x, -b2.min.y, -c.z);
-    g.add(piv); g.remove(g.placeholder);
-  }).catch(() => {});   // yuklanmasa, oddiy model qoladi
+function attachModel(g, spec, src) {
+  const o = src.clone(true), piv = new THREE.Group();
+  piv.add(o); piv.rotation.y = spec.yaw; piv.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(piv), size = box.getSize(new THREE.Vector3());
+  const k = spec.len / Math.max(size.x, size.z); piv.scale.setScalar(k); piv.updateMatrixWorld(true);
+  const b2 = new THREE.Box3().setFromObject(piv), c = b2.getCenter(new THREE.Vector3());
+  piv.position.set(-c.x, -b2.min.y, -c.z);
+  g.add(piv);
+  g.updateMatrixWorld(true);
+  const axles = [];
+  piv.traverse(node => {
+    if (/^wheel_rf_dummy|^(front|rear)_right_wheel[.\d_]*$/i.test(node.name.replace(/\s/g, ""))) axles.push(node);
+  });
+  for (const node of axles) {
+    const bounds = new THREE.Box3().setFromObject(node, true);
+    if (bounds.isEmpty()) continue;
+    const axle = new THREE.Group(), spin = new THREE.Group();
+    bounds.getCenter(axle.position);
+    axle.front = axle.position.z < 0;
+    axle.radius = Math.max(0.15, (bounds.max.y - bounds.min.y) / 2);
+    g.add(axle); axle.add(spin); spin.attach(node);
+    g.wheels.push(axle);
+  }
 }
 
 // Yon profil [z, y] nuqtalaridan (old tomoni −z) kenglik bo'yicha cho'zilgan jism yasaydi
 function prism(pts, width, mat) {
   const s = new THREE.Shape(pts.map(([z, y]) => new THREE.Vector2(-z, y)));
-  const g = new THREE.ExtrudeGeometry(s, { depth: width, bevelEnabled: false });
+  const g = new THREE.ExtrudeGeometry(s, { depth: width, bevelEnabled: true, bevelThickness: Math.min(width * 0.02, 0.03), bevelSize: Math.min(width * 0.02, 0.03), bevelSegments: 2 });
   g.rotateY(Math.PI / 2); g.translate(-width / 2, 0, 0);
   return new THREE.Mesh(g, mat);
 }
@@ -54,31 +93,107 @@ function profiles(spec) {
     glass: [[-h + 0.03, 0.95], [-h + 0.25, top], [h - 0.01, top], [h - 0.01, 0.95]], roof: [-h + 0.25, h - 0.01], top };
 }
 
-function carMesh(spec) {
-  if (spec.model) {
-    const g = new THREE.Group();
-    g.placeholder = simpleCar({ ...spec, cabH: spec.type === "van" ? 0.9 : 0.5 }); g.add(g.placeholder);
-    g.wheels = g.placeholder.wheels; g.brake = g.placeholder.brake;
-    attachModel(g, spec);
-    const sh = new THREE.Mesh(new THREE.PlaneGeometry(spec.wid * 1.15, spec.len * 1.05), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35 }));
-    sh.rotation.x = -Math.PI / 2; sh.position.y = 0.02; g.add(sh);
-    return g;
+function carMesh(spec, src) {
+  if (!src) return simpleCar({ cabH: spec.type === "van" ? 0.9 : 0.52, ...spec });
+  const g = new THREE.Group();
+  g.wheels = [];
+  attachModel(g, spec, src);
+  addLamps(g, spec, true);
+  return g;
+}
+
+// Sample the actual bumper surface so each lens follows the car's taper.
+function addLamps(car, spec, imported = false) {
+  const lens = (color, emission) => new THREE.MeshStandardMaterial({
+    color, emissive: emission, emissiveIntensity: 0, side: THREE.DoubleSide,
+    polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1
+  });
+  car.head = lens(0xdce3e8, 0xffefd8);
+  car.brake = lens(0x751818, 0xff2010);
+  car.indicators = { L: lens(0x97552a, 0xff900c), R: lens(0x97552a, 0xff900c) };
+  car.updateMatrixWorld(true);
+  const surfaces = car.children.slice();
+  const ray = new THREE.Raycaster();
+  const half = spec.len / 2;
+  for (const end of [-1, 1]) {
+    const height = spec.type === "van" ? (end < 0 ? 0.65 : 0.84) : (end < 0 ? 0.62 : 0.76);
+    for (const side of [-1, 1]) {
+      const width = spec.wid;
+      for (const [inner, outer, material] of [
+        [0.27, 0.385, end < 0 ? car.head : car.brake],
+        [0.39, 0.437, car.indicators[side < 0 ? "L" : "R"]]
+      ]) {
+        const vertices = [], indices = [];
+        for (let i = 0; i <= 4; i++) {
+          const t = i / 4, x = side * width * (inner + (outer - inner) * t);
+          for (const edge of [-1, 1]) {
+            const y = height + 0.025 * t + edge * (0.028 - 0.009 * t);
+            ray.set(new THREE.Vector3(x, y, end * (half + 0.3)), new THREE.Vector3(0, 0, -end));
+            const hit = ray.intersectObjects(surfaces, true)[0];
+            if (!hit || hit.point.z * end < half * 0.66) break;
+            vertices.push(x, y, hit.point.z + end * 0.006);
+          }
+          if (vertices.length !== (i + 1) * 6) break;
+          if (i) { const j = i * 2; indices.push(j - 2, j - 1, j, j, j - 1, j + 1); }
+        }
+        if (!indices.length) continue;
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute("position", new THREE.Float32BufferAttribute(vertices, 3));
+        geometry.setIndex(indices); geometry.computeVertexNormals();
+        car.add(new THREE.Mesh(geometry, material));
+      }
+    }
   }
-  return simpleCar(spec);
+  car.importedLamps = imported;
 }
 
 function simpleCar(spec) {
   const g = new THREE.Group(), L = spec.len, W = spec.wid, P = profiles(spec);
   const paint = new THREE.MeshStandardMaterial({ color: spec.color, roughness: 0.3, metalness: 0.45 });
-  const glass = new THREE.MeshStandardMaterial({ color: 0x1b2633, roughness: 0.08, metalness: 0.7 });
+  const glass = new THREE.MeshStandardMaterial({ color: 0x718a94, roughness: 0.15, transparent: true, opacity: 0.36, depthWrite: false });
   const black = new THREE.MeshStandardMaterial({ color: 0x141414, roughness: 0.85 });
-  g.add(prism(P.body, W, paint));
+  const body = prism(P.body, W, paint);
+  const vertices = body.geometry.attributes.position;
+  for (let i = 0; i < vertices.count; i++) {
+    const end = Math.abs(vertices.getZ(i)) / (L / 2);
+    vertices.setX(i, vertices.getX(i) * (1 - 0.12 * end ** 4));
+  }
+  body.geometry.computeVertexNormals();
+  g.add(body);
   g.add(prism(P.glass, W * 0.9, glass));
   const roof = prism([[P.roof[0], P.top], [P.roof[0], P.top + 0.05], [P.roof[1], P.top + 0.05], [P.roof[1], P.top]], W * 0.88, paint); g.add(roof);
   // ustunchalar (stoykalar)
   for (const sx of [-1, 1]) {
     const pil = prism([[P.glass[0][0], P.glass[0][1]], [P.glass[1][0], P.top], [P.glass[1][0] + 0.08, P.top], [P.glass[0][0] + 0.1, P.glass[0][1]]], 0.04, paint);
     pil.position.x = sx * (W * 0.45); g.add(pil);
+    const mirror = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 6), paint);
+    mirror.scale.set(0.12, 0.075, 0.105);
+    mirror.position.set(sx * (W / 2 + 0.04), 0.91, P.glass[0][0] + 0.16);
+    g.add(mirror);
+  }
+  // Kabina ichidagi o‘rindiq va suyanchiqlar old oynadan ham ko‘rinadi.
+  const seatFabric = new THREE.MeshStandardMaterial({ color: 0x383c40, roughness: 0.92 });
+  for (const row of [-0.09, 0.20]) for (const side of [-1, 1]) {
+    const back = new THREE.Mesh(new THREE.BoxGeometry(W * 0.29, 0.33, 0.12), seatFabric);
+    back.position.set(side * W * 0.21, 0.99, L * row); back.rotation.x = 0.14; g.add(back);
+    const rest = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 6), seatFabric);
+    rest.scale.set(0.13, 0.09, 0.075); rest.position.copy(back.position);
+    rest.position.y += 0.21; rest.position.z += 0.035; g.add(rest);
+  }
+  const dashboard = new THREE.Mesh(new THREE.BoxGeometry(W * 0.79, 0.12, 0.23), black);
+  dashboard.position.set(0, 0.89, P.glass[0][0] + 0.23); g.add(dashboard);
+  const steering = new THREE.Mesh(new THREE.TorusGeometry(0.155, 0.022, 6, 24), black);
+  steering.position.set(-W * 0.21, 0.98, dashboard.position.z + 0.2);
+  steering.rotation.x = -0.43; g.add(steering);
+  for (const sx of [-1, 1]) {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.045, P.top - 0.86, 0.066), black);
+    post.position.set(sx * W * 0.45, (P.top + 0.86) / 2, 0.05 * L); g.add(post);
+  }
+  const fascia = new THREE.Mesh(new THREE.BoxGeometry(W * 0.61, 0.16, 0.025), black);
+  fascia.position.set(0, 0.54, -L / 2 - 0.022); g.add(fascia);
+  for (let i = 0; i < 3; i++) {
+    const slat = new THREE.Mesh(new THREE.BoxGeometry(W * 0.58, 0.012, 0.018), paint);
+    slat.position.set(0, 0.49 + i * 0.047, fascia.position.z - 0.015); g.add(slat);
   }
   // bamperlar
   const bump = new THREE.MeshStandardMaterial({ color: 0x2b2b2b, roughness: 0.7 });
@@ -92,18 +207,9 @@ function simpleCar(spec) {
     w.add(tire, rim); w.position.set(sx * (W / 2 - 0.1), 0.31, sz * spec.wb / 2); g.add(w); g.wheels.push(w);
     w.front = sz < 0;
   }
-  // chiroqlar
-  const head = new THREE.MeshStandardMaterial({ color: 0xfff7d6, emissive: 0xfff2b0, emissiveIntensity: 0.5 });
-  g.brake = new THREE.MeshStandardMaterial({ color: 0x7a0b0b, emissive: 0xff0000, emissiveIntensity: 0.05 });
-  const lightY = spec.type === "van" ? 0.75 : 0.62;
-  for (const sx of [-1, 1]) {
-    const hl = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.12, 0.05), head); hl.position.set(sx * (W / 2 - 0.26), lightY, -L / 2 - 0.01); g.add(hl);
-    const bl = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.16, 0.05), g.brake); bl.position.set(sx * (W / 2 - 0.2), lightY + 0.06, L / 2 + 0.01); g.add(bl);
-  }
+  addLamps(g, spec);
   const plate = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.12, 0.02), new THREE.MeshStandardMaterial({ color: 0xffffff }));
   plate.position.set(0, 0.52, L / 2 + 0.03); g.add(plate);
-  const sh = new THREE.Mesh(new THREE.PlaneGeometry(W * 1.15, L * 1.05), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35 }));
-  sh.rotation.x = -Math.PI / 2; sh.position.y = 0.02; g.add(sh);
   return g;
 }
 
@@ -401,6 +507,17 @@ function makeCourse(spec) {
     rect(f, -RW / 2, RW / 2, 0, Lt, 4); rect(f, RW / 2, edge, a, a + Lp, 4);
     paint(f, c => { D_.dashV(c, RW / 2, a, a + Lp, 0.15, YEL, 0.25); D_.bar(c, edge - ctrlD - 0.1, a, edge - ctrlD, a + Lp, WHT); });
     sign(f, edge + 0.7, a, ["5.15"]);
+    const parking = grp(f);
+    for (const [carSpec, station] of [[CARS.spark, a - CARS.spark.len / 2 - 0.45],
+                                     [CARS.cobalt, a + Lp + CARS.cobalt.len / 2 + 0.45]]) {
+      const pad = new THREE.Mesh(new THREE.PlaneGeometry(Dp - 0.2, carSpec.len + 0.6), mat(0x5b6065));
+      pad.rotation.x = -Math.PI / 2;
+      pad.position.set(edge - Dp / 2, 0.012, -station);
+      parking.add(pad);
+      const parked = simpleCar(carSpec);
+      parked.position.set(edge - Dp / 2, 0, -station);
+      parking.add(parked);
+    }
     pts(f, [[0, Lt]]);
     P = adv(f, 0, Lt);
     M({ id: "park", name: "Orqaga harakatlanib parallel to'xtash (parkovka)", fe: P, f, a, Lp, edge, ctrlD, tick(d) {
@@ -522,10 +639,17 @@ function makeCourse(spec) {
     let r, g, b; const n = (rnd() - 0.5) * 10;
     if (road01[i]) {
       if (dIn[i] <= 1.5) [r, g, b] = zone[i] ? [242, 194, 0] : [245, 245, 245];      // 1.4 (sariq) yoki 1.1 (oq) chiziq
-      else [r, g, b] = [86 + n, 90 + n, 96 + n];
+      else {
+        const shoulder = Math.max(0, 1 - dIn[i] / 9) * 9;
+        r = 72 + shoulder + n; g = r + 2; b = r + 5;
+      }
     } else if (dOut[i] <= 1.5) [r, g, b] = [96 + n, 100 + n, 104 + n];                // chiziqdan bordyurgacha 0,1 m
     else if (dOut[i] <= 4.5) { const x = i % cw, y = (i / cw) | 0, s = ((x + y) / 10 | 0) % 2; [r, g, b] = s ? [235, 235, 235] : [40, 40, 40]; }  // bordyur
-    else [r, g, b] = [100 + n, 160 + n, 80 + n];
+    else {
+      const x = i % cw, y = Math.floor(i / cw);
+      const stripe = ((y >> 5) % 2) * 4 + ((x >> 6) % 2) * 2;
+      r = 90 + n + stripe; g = 122 + n + stripe; b = 64 + n;
+    }
     px[i * 4] = r; px[i * 4 + 1] = g; px[i * 4 + 2] = b; px[i * 4 + 3] = 255;
   }
   tc.putImageData(img, 0, 0);
@@ -537,20 +661,63 @@ function makeCourse(spec) {
   const drivable = (x, z) => { const i = Math.floor((x - X0) * PX), j = Math.floor((z - Z0) * PX); return i >= 0 && j >= 0 && i < cw && j < ch && road01[j * cw + i] === 1; };
   const nearRoad = (x, z, r) => { for (let a = -r; a <= r; a += 2) for (let b = -r; b <= r; b += 2) if (drivable(x + a, z + b)) return true; return false; };
   // daraxtlar
-  const trunk = mat(0x6d4c41), leaf = mat(0x2e7d32);
-  for (let i = 0, n = 0; i < 400 && n < 70; i++) {
-    const x = X0 + rnd() * cw / PX, z = Z0 + rnd() * ch / PX; if (nearRoad(x, z, 5) || (x > 3 && x < 30 && z > -26 && z < 10)) continue; n++;
-    const t = new THREE.Group(); box(t, 0.3, 1.6, 0.3, 0, 0.8, 0, trunk);
-    const lf = new THREE.Mesh(new THREE.ConeGeometry(1.4, 3.4, 8), leaf); lf.position.y = 3; t.add(lf); t.position.set(x, 0, z); root.add(t);
+  const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.12,0.19,2.5,8),mat(0x655143),70);
+  const crowns = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,1),mat(0xffffff),210);
+  const pose = new THREE.Object3D(), foliage = new THREE.Color();
+  let trees = 0;
+  for (let i = 0; i < 400 && trees < 70; i++) {
+    const x = X0 + rnd() * cw / PX, z = Z0 + rnd() * ch / PX;
+    if (nearRoad(x,z,5) || (x > 3 && x < 30 && z > -26 && z < 10)) continue;
+    const size = 0.8 + rnd() * 0.52;
+    pose.position.set(x,1.25*size,z); pose.rotation.set(0,0,0); pose.scale.setScalar(size);
+    pose.updateMatrix(); trunks.setMatrixAt(trees,pose.matrix);
+    for (let j = 0; j < 3; j++) {
+      const angle = (j * 2.1 + i) % (2*Math.PI);
+      pose.position.set(x+Math.cos(angle)*0.54*size,(3.0+0.34*j)*size,z+Math.sin(angle)*0.54*size);
+      pose.rotation.set(0,angle,0.12*Math.sin(i)); pose.scale.set(1.25*size,1.45*size,1.13*size);
+      pose.updateMatrix(); crowns.setMatrixAt(3*trees+j,pose.matrix);
+      foliage.setHSL(0.22 + rnd()*0.035,0.34,0.135 + 0.024*j);
+      crowns.setColorAt(3*trees+j,foliage);
+    }
+    trees++;
   }
+  trunks.count = trees; crowns.count = trees * 3; root.add(trunks,crowns);
   // 3D bordyurlar: chiziqdan 0,15–0,45 m nariroqda, oq-qora bo'laklar
-  { const pts3 = [];
-    for (let y = 2; y < ch; y += 4) for (let x = 2; x < cw; x += 4) { const i = y * cw + x; if (!road01[i] && dOut[i] > 1.5 && dOut[i] <= 4.5) pts3.push([x, y]); }
-    const im = new THREE.InstancedMesh(new THREE.BoxGeometry(0.42, 0.14, 0.42), new THREE.MeshStandardMaterial({ roughness: 0.7 }), pts3.length);
-    const mtx = new THREE.Matrix4(), col = new THREE.Color();
-    pts3.forEach(([x, y], n) => { mtx.makeTranslation(X0 + x / PX, 0.07, Z0 + y / PX); im.setMatrixAt(n, mtx);
-      im.setColorAt(n, col.set(((x + y) / 10 | 0) % 2 ? 0xeeeeee : 0x2b2b2b)); });
-    im.castShadow = im.receiveShadow = true; root.add(im); }
+  // Masofa xaritasidagi kontur bo‘ylab uzluksiz beton bordyur.
+  const curbVertices = [], curbColors = [], curbIndices = [];
+  const curbColor = new THREE.Color(), step = 2, level = 3;
+  for (let y = 0; y < ch - step; y += step) for (let x = 0; x < cw - step; x += step) {
+    const i = y * cw + x, top = dOut[i], right = dOut[i + step];
+    const bottom = dOut[i + step * cw], corner = dOut[i + step * cw + step];
+    if (Math.min(top, right, bottom, corner) > level || Math.max(top, right, bottom, corner) <= level) continue;
+    const points = [];
+    const edge = (a, b, ax, ay, bx, by) => {
+      if ((a > level) === (b > level)) return;
+      const t = (level - a) / (b - a);
+      points.push([X0 + (x + ax + (bx - ax) * t) / PX, Z0 + (y + ay + (by - ay) * t) / PX]);
+    };
+    edge(top, right, 0, 0, step, 0); edge(right, corner, step, 0, step, step);
+    edge(corner, bottom, step, step, 0, step); edge(bottom, top, 0, step, 0, 0);
+    for (let k = 0; k + 1 < points.length; k += 2) {
+      const [a, b] = [points[k], points[k + 1]], dx = b[0] - a[0], dz = b[1] - a[1];
+      const length = Math.hypot(dx, dz); if (length < 0.001) continue;
+      const nx = -dz / length * 0.135, nz = dx / length * 0.135;
+      const base = curbVertices.length / 3;
+      curbColor.set(((Math.floor((x + y) / PX)) & 1) ? 0xdddcd4 : 0x414449);
+      for (const [px, pz] of [a,b]) {
+        for (const [offset, h] of [[-1,0],[-1,0.125],[-0.82,0.15],[0.82,0.15],[1,0.125],[1,0]]) {
+          curbVertices.push(px + nx * offset, h, pz + nz * offset);
+          curbColors.push(curbColor.r, curbColor.g, curbColor.b);
+        }
+      }
+      for (let j = 0; j < 5; j++) curbIndices.push(base+j,base+j+1,base+j+6,base+j+1,base+j+7,base+j+6);
+    }
+  }
+  const curbGeometry = new THREE.BufferGeometry();
+  curbGeometry.setAttribute("position", new THREE.Float32BufferAttribute(curbVertices,3));
+  curbGeometry.setAttribute("color", new THREE.Float32BufferAttribute(curbColors,3));
+  curbGeometry.setIndex(curbIndices); curbGeometry.computeVertexNormals();
+  root.add(new THREE.Mesh(curbGeometry,new THREE.MeshStandardMaterial({ vertexColors:true, roughness:0.93, side:THREE.DoubleSide })));
   // avtodrom panjarasi — balandligi 2,0 m (talablarning 9-bandi)
   { const fc = document.createElement("canvas"); fc.width = fc.height = 64; const g = fc.getContext("2d");
     g.strokeStyle = "#9aa4a8"; g.lineWidth = 3; for (let k = -64; k < 128; k += 16) { g.beginPath(); g.moveTo(k, 0); g.lineTo(k + 64, 64); g.moveTo(k + 64, 0); g.lineTo(k, 64); g.stroke(); }
@@ -677,15 +844,28 @@ const Drive = {
   keys: {}, run: false, camMode: 1, mirrorsOn: false, carId: "cobalt",
   ctl: { wheel: 0, touch: false, gas: 0, brake: 0, gear: "P", sigL: false, sigR: false, hazard: false, horn: false, belt: false },
   init() {
-    if (this.renderer) return;
+    if (this.hudCam) return;
+    this.renderer?.dispose();
     const cv = ui("cv");
     const r = this.renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true });
-    r.setPixelRatio(Math.min(devicePixelRatio, 2));
-    r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap;
+    r.shadowMap.type = THREE.PCFSoftShadowMap;
     r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 0.85;
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(60, 1, 0.05, 1200);
     this.world = buildWorld(this.scene);
+    // Bake daylight once for paint, chrome and glass across all camera angles.
+    const environment = new THREE.Scene();
+    const sky = this.scene.children.find(child => child instanceof Sky);
+    environment.add(sky.clone());
+    const probe = new THREE.PMREMGenerator(r);
+    this.scene.environment = probe.fromScene(environment, 0, 0.1, 1600).texture;
+    this.scene.environmentIntensity = 0.45;
+    probe.dispose();
+    this.lowBeams = [-1, 1].map(side => {
+      const light = new THREE.SpotLight(0xffefd5, 32, 30, 0.43, 0.65, 1.4);
+      this.scene.add(light, light.target);
+      return { side, light };
+    });
     // ko'zgular: alohida kameralar → kichik teksturalar → ekran ustidagi qatlam (ko'zgu sifatida teskari)
     this.mirrors = [["rear", 512, 160, 40], ["left", 256, 160, 36], ["right", 256, 160, 36]].map(([id, w, h, fov]) => {
       const rt = new THREE.WebGLRenderTarget(w, h, { samples: 2 }); rt.texture.colorSpace = THREE.SRGBColorSpace;
@@ -703,39 +883,70 @@ const Drive = {
     el.classList.add("on"); ui("gLoadBar").style.width = Math.round(p * 100) + "%"; ui("gLoadTxt").textContent = Math.round(p * 100) + "%"; },
   // faqat gorizontal rejim: tik holatda o'girish so'raladi va harakat to'xtatib turiladi
   checkOrient() {
+    if (ui("game").style.display !== "block") return;
     const tik = innerHeight > innerWidth, el = ui("gRot"); if (!el) return;
     el.classList.toggle("on", tik && ui("game").style.display === "block");
+    if (tik && this.run) this.pause();
+    ui("resumeDrive").disabled = tik;
+    ui("pauseHint").textContent = tik ? "Davom etish uchun telefonni yotiq holatga o‘giring." : "Vaqt va ball saqlandi.";
+
+  },
+  leaveDisplay() {
+    ui("game").style.display = "none";
+    ui("gRot").classList.remove("on");
     const tw = window.Telegram?.WebApp;
-    if (!tik && tw) { try { if (tw.isVersionAtLeast?.("8.0")) { tw.isFullscreen || tw.requestFullscreen?.(); tw.lockOrientation?.(); } } catch (e) {} }
+    if (tw?.isOrientationLocked) tw.unlockOrientation?.();
+    if (this.fullscreenRequested) {
+      this.fullscreenRequested = false;
+      tw?.exitFullscreen?.();
+    }
   },
   async start(carId) {
+    if (this.starting || this.run) return;
+    this.starting = true;
+    try {
+      await this.startSession(carId);
+    } catch (error) {
+      console.error("Avtodrom", error);
+      this.run = false;
+      this.closePause();
+      this.loading(false);
+      this.leaveDisplay();
+      window.carSelect();
+      const message = document.createElement("p");
+      message.setAttribute("role", "alert");
+      message.textContent = "3D avtodrom ochilmadi. Yengil grafikani tanlab qayta urinib ko‘ring.";
+      ui("app").prepend(message);
+    } finally {
+      this.starting = false;
+    }
+  },
+  async startSession(carId) {
     if (carId) this.carId = carId;
+    const tw = window.Telegram?.WebApp;
+    if (tw?.isVersionAtLeast?.("8.0") && !tw.isFullscreen) {
+      try { tw.requestFullscreen(); this.fullscreenRequested = true; } catch {}
+    }
     ui("game").style.display = "block"; this.loading(0.05); this.checkOrient();
     const tick = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
     await tick();
-    this.init(); Sound.init(); this.loading(0.3); await tick();
+    this.init();
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, this.opts.light ? 1 : 2));
+    this.renderer.shadowMap.enabled = !this.opts.light;
+    Sound.init(); this.loading(0.3); await tick();
     this.resize();
+    let carSource;
     { const spec = CARS[this.carId], need = ["police", spec.model].filter(Boolean); let done = 0;
-      await Promise.all(need.map(n => loadModel(n).catch(() => null).then(() => this.loading(0.3 + 0.4 * (++done / need.length))))); }
+      await Promise.all(need.map(n => loadModel(n).catch(() => null).then(src => { if (n === spec.model) carSource = src; this.loading(0.3 + 0.4 * (++done / need.length)); }))); }
     await tick();
     const spec = CARS[this.carId];
-    if (this.course) { this.scene.remove(this.course.root); this.course.root.traverse(o => { o.geometry?.dispose(); o.material?.map?.dispose?.(); }); }
+    removeSessionObject(this.scene, this.course?.root);
     this.course = makeCourse(spec); this.scene.add(this.course.root);
-    if (this.carObj) this.scene.remove(this.carObj);
-    this.carObj = carMesh(spec); this.scene.add(this.carObj); this.spec = spec;
+    removeSessionObject(this.scene, this.carObj);
+    this.carObj = carMesh(spec, carSource); this.cameraReady = false; this.scene.add(this.carObj); this.spec = spec;
     this.carObj.traverse(o => { if (o.isMesh) o.castShadow = true; });
-    // burilish chiroqlari (povorotnik): oldi, orqasi va yon oynacha yonida — miltillaydi
-    const bm = () => new THREE.MeshStandardMaterial({ color: 0x5a3a00, emissive: 0xff9800, emissiveIntensity: 0.05 });
-    this.blinkM = { L: bm(), R: bm() };
-    const by = spec.type === "van" ? 0.75 : 0.62;
-    for (const [sx, k] of [[-1, "L"], [1, "R"]]) {
-      for (const [z, r] of [[-spec.len / 2 + 0.06, 0.1], [spec.len / 2 - 0.06, 0.1], [-spec.len / 2 + 1.0, 0.07]]) {
-        const m = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 8), this.blinkM[k]);
-        m.position.set(sx * (spec.wid / 2 + 0.01), by + (r < 0.1 ? 0.12 : 0), z); this.carObj.add(m);
-      }
-    }
     // kabinadan ko'rinadigan kapot
-    if (this.hood) this.scene.remove(this.hood);
+    removeSessionObject(this.scene, this.hood);
     this.hood = null;
     if (spec.type !== "van") {
       // kapot: oldinga torayib, pastga egilgan sirt (haydovchi o'rnidan ko'rinadigan qismi)
@@ -772,11 +983,13 @@ const Drive = {
     else this.say(`1-mashq: ${this.course.mods[0].name}. Kamarni taqing, tormozni bosib uzatmani D ga qo'ying, chap burilish chirog'ini yoqing. Tezlik — 20 km/soatgacha`, 8, ["START"]);
     this.syncUI(); this.loading(0.9);
     this.run = true; this.last = performance.now(); const gen = this.gen = (this.gen || 0) + 1;
-    requestAnimationFrame(t => this.loop(t, gen));
-    await tick(); await tick(); this.loading(1); setTimeout(() => this.loading(false), 250);
+    this.checkOrient();
+    if (document.hidden) this.pause();
+    if (!this.paused) requestAnimationFrame(t => this.loop(t, gen));
+    await tick(); await tick(); this.loading(false);
   },
   resize() {
-    if (!this.renderer) return;
+    if (!this.hudCam || ui("game").style.display !== "block") return;
     const G = ui("game"), w = G.clientWidth || innerWidth, h = G.clientHeight || innerHeight;
     this.renderer.setSize(w, h, false); ui("cv").style.width = w + "px"; ui("cv").style.height = h + "px";
     this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
@@ -791,8 +1004,9 @@ const Drive = {
     if (this.camMode === 0) { place(this.mirrors[1], 6 + sw / 2, h * 0.665, sw, sh); place(this.mirrors[2], w - 6 - sw / 2, h * 0.665, sw, sh); }
     else { const mw = Math.min(w * 0.14, 190), mh = mw / 1.75, y = h - 12 - mh / 2; place(this.mirrors[1], w * 0.5 - mw * 0.58, y, mw, mh); place(this.mirrors[2], w * 0.5 + mw * 0.58, y, mw, mh); }
   },
-  // kamera: orqadan (1) → kabina (0) → tepadan (2)
-  toggleCam() { this.camMode = { 1: 0, 0: 2, 2: 1 }[this.camMode]; this.syncUI(); this.resize(); },
+  // Kamera: orqadan → kabina → tepadan → old-yon tomondan.
+  toggleLamps() { this.lampsOn = !this.lampsOn; this.syncUI(); },
+  toggleCam() { this.cameraReady = false; this.camMode = { 1: 0, 0: 2, 2: 3, 3: 1 }[this.camMode]; this.syncUI(); this.resize(); },
   toggleMirrors() { this.mirrorsOn = !this.mirrorsOn; haptic("sel"); this.syncUI(); this.resize(); },
   hazard() { const c = this.ctl; c.hazard = !c.hazard; Sound.click(true); haptic("sel"); this.syncUI(); },
   // jonli mini-xarita: avtodrom yo'llari bir marta chiziladi, har kadrda mashina atrofi ko'rsatiladi
@@ -808,7 +1022,7 @@ const Drive = {
     this.mapImg = { cv, S };
   },
   drawMap() {
-    const m = ui("mmap"); if (!m || !this.mapImg) return; const g = m.getContext("2d"), r = devicePixelRatio || 1, w = m.clientWidth * r, h = m.clientHeight * r;
+    const m = ui("mmap"); if (!m || !this.mapImg) return; const g = m.getContext("2d"), r = devicePixelRatio || 1, w = Math.round(m.clientWidth * r), h = Math.round(m.clientHeight * r);
     if (m.width !== w || m.height !== h) { m.width = w; m.height = h; }
     const { cv, S } = this.mapImg, B = this.course.bounds, c = this.car, span = 100, k = w / span;   // ~70 m ko'rinadi
     g.fillStyle = "#2e5434"; g.fillRect(0, 0, w, h);
@@ -823,7 +1037,7 @@ const Drive = {
   setGear(g) {
     const c = this.ctl; if (!this.run || g === c.gear) return;
     if (Math.abs(this.car.v) > 0.3) return this.say("Uzatmani almashtirishdan oldin to'liq to'xtang");
-    if (c.brake < 0.2 && !this.keys.brake) return this.say("Uzatmani almashtirish uchun tormoz pedalini bosib turing");
+    if (c.brake < 0.2 && !this.keys.brake && !this.keys.spaceBrake) return this.say("Uzatmani almashtirish uchun tormoz pedalini bosib turing");
     c.gear = g; haptic("sel"); Sound.click(false); this.syncUI();
   },
   signal(side) {
@@ -841,6 +1055,7 @@ const Drive = {
     const c = this.ctl;
     document.querySelectorAll("#gearbox button").forEach(b => b.classList.toggle("on", b.dataset.g === c.gear));
     ui("bSigL")?.classList.toggle("on", c.sigL); ui("bSigR")?.classList.toggle("on", c.sigR); ui("bHaz")?.classList.toggle("on", c.hazard);
+    ui("bLamps").setAttribute("aria-pressed", String(!!this.lampsOn));
     ui("bMir")?.classList.toggle("on", this.mirrorsOn || this.camMode === 0);
     ui("bBelt")?.classList.toggle("on", c.belt); if (ui("bBelt")) ui("bBelt").title = c.belt ? "Kamar taqilgan" : "Kamarni taqing";
     ui("game")?.classList.toggle("cabin", this.camMode === 0);
@@ -854,8 +1069,33 @@ const Drive = {
     if (this.score < PASS_SCORE) this.end(false, `Ball ${PASS_SCORE} dan kam bo'lib qoldi`);
   },
   syncScore() { const h = ui("hPen"); if (h) { h.textContent = `Ball: ${this.score}`; h.style.color = this.score >= 90 ? "#7dff9c" : this.score >= PASS_SCORE ? "#ffd54f" : "#ff6b6b"; } },
+  releaseInputs() {
+    this.keys = {};
+    Object.assign(this.ctl, { wheel: 0, touch: false, gas: 0, brake: 0, horn: false });
+    window.dispatchEvent(new Event("drive-input-reset"));
+  },
+  pause() {
+    if (!this.run || this.paused) return;
+    this.paused = true;
+    this.gen++;
+    this.releaseInputs();
+    Sound.silence();
+    window.Voice?.stop();
+    ui("drivePause").showModal();
+  },
+  resume() {
+    if (!this.run || !this.paused || document.hidden || innerHeight > innerWidth) return;
+    this.closePause();
+    this.last = performance.now();
+    const gen = this.gen;
+    requestAnimationFrame(t => this.loop(t, gen));
+  },
+  closePause() {
+    this.paused = false;
+    if (ui("drivePause").open) ui("drivePause").close();
+  },
   loop(now, gen) {
-    if (!this.run || gen !== this.gen) return;
+    if (!this.run || this.paused || gen !== this.gen) return;
     const dt = Math.min(0.05, (now - this.last) / 1000); this.last = now;
     if (!ui("gRot")?.classList.contains("on")) { this.update(dt); if (!this.run) return; }   // tik holatda — pauza
     this.render(dt);
@@ -876,7 +1116,7 @@ const Drive = {
     for (const L of C.lights) L.show(this.t);
     // --- boshqaruv: sensorli rul/pedallar yoki (sinov va klaviatura uchun) keys ---
     if (k.gas || k.reverse) ctl.gear = k.reverse ? "R" : "D";
-    const gasV = Math.max(ctl.gas, k.gas || k.reverse ? 1 : 0), brakeV = Math.max(ctl.brake, k.brake ? 1 : 0);
+    const gasV = Math.max(ctl.gas, k.accelerator || k.gas || k.reverse ? 1 : 0), brakeV = Math.max(ctl.brake, k.brake || k.spaceBrake ? 1 : 0);
     if (k.left || k.right) ctl.wheel += (k.right ? 1 : -1) * 900 * dt;
     else if (!ctl.touch) ctl.wheel -= Math.sign(ctl.wheel) * Math.min(Math.abs(ctl.wheel), Math.min(1, Math.abs(c.v) / 4) * 300 * dt);   // harakatda rul o'zi qaytadi
     ctl.wheel = Math.max(-WHEEL_MAX, Math.min(WHEEL_MAX, ctl.wheel));
@@ -955,7 +1195,10 @@ const Drive = {
     if (ui("spd")) ui("spd").textContent = Math.round(kmh);
     const bL = (ctl.sigL || ctl.hazard) && on, bR = (ctl.sigR || ctl.hazard) && on;
     ui("tlL")?.classList.toggle("on", bL); ui("tlR")?.classList.toggle("on", bR); ui("bHaz")?.classList.toggle("blink", ctl.hazard && on);
-    if (this.blinkM) { this.blinkM.L.emissiveIntensity = bL ? 3 : 0.05; this.blinkM.R.emissiveIntensity = bR ? 3 : 0.05; }
+    const lamps = this.carObj.indicators;
+    lamps.L.emissiveIntensity = bL ? 3 : 0;
+    lamps.R.emissiveIntensity = bR ? 3 : 0;
+    if (this.carObj.importedLamps) { lamps.L.visible = bL; lamps.R.visible = bR; }
     if ((this.mapT = (this.mapT || 0) + 1) % 3 === 0) this.drawMap();
     ui("tlB")?.classList.toggle("on", brakeV > 0.1 || ctl.gear === "P");
     ui("tlS")?.classList.toggle("on", !ctl.belt && (on || Math.abs(c.v) < 0.3));
@@ -966,17 +1209,28 @@ const Drive = {
   render(dt) {
     const c = this.car, o = this.carObj, s = this.spec, r = this.renderer;
     o.position.set(c.x, c.y, c.z); o.rotation.set(0, 0, 0); o.rotateY(-c.h); o.rotateX(c.pitch || 0);
-    o.wheels.forEach(w => { if (w.front) w.rotation.y = -c.steer; w.children.forEach(m => m.rotation.x -= c.v * dt / 0.31); });
+    o.wheels.forEach(w => { if (w.front) w.rotation.y = -Math.atan2(s.wb * Math.sin(c.steer), s.wb * Math.cos(c.steer) - w.position.x * Math.sin(c.steer)); w.children.forEach(m => m.rotation.x -= c.v * dt / (w.radius || 0.31)); });
     o.brake.emissiveIntensity = (this.brakeV || 0) > 0.1 ? 1.4 : 0.05;
     if (this.hood) { this.hood.position.set(c.x, c.y + 0.86, c.z); this.hood.rotation.set(0, 0, 0); this.hood.rotateY(-c.h); this.hood.rotateX(c.pitch || 0); }
     const [fx, fz] = this.fwd(), rx = -fz, rz = fx, cam = this.camera, P = (f, rr, up) => new THREE.Vector3(c.x + fx * f + rx * rr, c.y + up, c.z + fz * f + rz * rr);
+    if (o.importedLamps) { o.head.visible = !!this.lampsOn; o.brake.visible = this.brakeV > 0.1; }
+    o.head.emissiveIntensity = this.lampsOn ? 2.5 : 0.08;
+    for (const { side, light } of this.lowBeams) {
+      light.visible = !!this.lampsOn;
+      if (!light.visible) continue;
+      const height = 0.65 + s.len / 2 * Math.sin(c.pitch || 0);
+      light.position.copy(P(s.len / 2, side * s.wid * 0.33, height));
+      light.target.position.copy(P(s.len / 2 + 12, side * 0.95, height + 12 * Math.sin(c.pitch || 0) - 0.6));
+    }
     const eyeH = s.type === "van" ? 1.42 : s.type === "hatch" ? 1.2 : 1.14;
     let tp, look;
     if (this.camMode === 0) { tp = P(-0.25, -0.36, eyeH); look = P(12, -0.36, eyeH - 1.1); cam.fov = 72; }          // haydovchi o'rni (chap tomonda)
     else if (this.camMode === 1) { tp = P(-7, 0, 3.2); look = P(4, 0, 0.8); cam.fov = 60; }
+    else if (this.camMode === 3) { tp = P(s.len / 2 + 4.1, -2.2, 1.65); look = P(0, 0, 0.75); cam.fov = 46; }
     else { tp = new THREE.Vector3(c.x, c.y + 22, c.z + 0.01); look = new THREE.Vector3(c.x, 0, c.z); cam.fov = 60; }
     cam.updateProjectionMatrix();
-    if (this.camMode === 0 || this.camMode === 2) cam.position.copy(tp); else cam.position.lerp(tp, Math.min(1, dt * 5));
+    if (!this.cameraReady || this.camMode === 0 || this.camMode === 2) cam.position.copy(tp); else cam.position.lerp(tp, Math.min(1, dt * 5));
+    this.cameraReady = true;
     cam.lookAt(look);
     // quyosh soyasi mashina atrofida
     const sun = this.world.sun; sun.target.position.set(c.x, 0, c.z); sun.position.copy(sun.target.position).addScaledVector(sun.userData.dir, 60);
@@ -985,8 +1239,8 @@ const Drive = {
     r.autoClear = true; r.render(this.scene, cam);
     const showM = cabin || this.mirrorsOn; this.mirrors[0].frame.visible = this.mirrors[0].glass.visible = cabin;
     if (!showM) return;
-    // ko'zgular (har ikkinchi kadrda yangilanadi)
-    if ((this.frame = (this.frame + 1) % 2) === 0) {
+    const mirrorInterval = this.opts.light ? 4 : 2;
+    if ((this.frame = (this.frame + 1) % mirrorInterval) === 0) {
       const sideY = eyeH - 0.15, conf = {
         rear: [P(0.1, 0, eyeH + 0.1), P(-30, 0, eyeH - 0.6), false],
         left: [P(0.55, -(s.wid / 2 + 0.1), sideY), P(-30, -(s.wid / 2 + 5), sideY - 0.9), true],
@@ -999,19 +1253,22 @@ const Drive = {
     r.autoClear = false; r.clearDepth(); r.render(this.hud, this.hudCam); r.autoClear = true;
   },
   async end(passed, reason) {
-    if (!this.run) return; this.run = false; Sound.silence();
+    if (!this.run) return; this.run = false; this.closePause(); this.releaseInputs(); Sound.silence();
+    this.leaveDisplay();
     if (passed && this.score < PASS_SCORE) { passed = false; reason = `Ball ${PASS_SCORE} dan kam`; }
     const practice = this.target !== null;
     const time = Math.round(this.t); this.result = { passed, reason, time, pen: this.pen, score: this.score, log: [...this.log], track: this.track, practice,
       modName: practice ? this.course.mods[this.target].name : "" };
     window.Mist?.addDrive(this.log.map(x => x.why));
     window.Voice?.say([practice ? (passed ? "MOK" : "MFAIL") : passed ? "PASS" : "FAIL"]);
-    if (passed && !practice && window.api) { try { window.setMe(await window.api("/api/result", { kind: "drive", passed: true, time })); } catch (e) {} }
-    ui("game").style.display = "none";
     window.showDriveResult?.(passed, reason, time, this.score, this.log, PASS_SCORE);
+    if (passed && !practice && window.api) { try { window.setMe(await window.api("/api/result", { kind: "drive", passed: true, time })); } catch (e) {} }
   },
-  stop() { this.run = false; Sound.silence(); window.Voice?.stop(); ui("game").style.display = "none"; window.home(); },
+  stop() { this.run = false; this.closePause(); this.releaseInputs(); Sound.silence(); window.Voice?.stop(); this.leaveDisplay(); window.home(); },
 };
 Drive.opts = { only: null, instr: false };
 window.Drive = Drive; window.MOD_LIST = MOD_LIST;
 window.CARS = CARS;
+
+document.addEventListener("visibilitychange", () => { if (document.hidden) Drive.pause(); });
+window.addEventListener("blur", () => Drive.pause());
