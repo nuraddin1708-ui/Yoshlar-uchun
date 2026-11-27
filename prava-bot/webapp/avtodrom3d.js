@@ -10,7 +10,7 @@ import { Sky } from "./vendor/jsm/objects/Sky.js";
 // model — 3D fayl (CC-BY-4.0, mualliflar CREDITS.md da), yaw — modelni oldi −z ga qaratish uchun burilish.
 export const CARS = {
   gentra: { name: "Gentra", color: 0x111111, len: 4.515, wid: 1.725, wb: 2.6, acc: 2.9, type: "sedan", model: "gentra", yaw: 0 },
-  cobalt: { name: "Cobalt", color: 0xf4f4f2, len: 4.479, wid: 1.735, wb: 2.62, acc: 3.0, type: "sedan", cabH: 0.52 },
+  cobalt: { name: "Cobalt", color: 0xf4f4f2, len: 4.479, wid: 1.735, wb: 2.62, acc: 3.0, type: "sedan", model: "cobalt", yaw: 0, cabH: 0.52 },
   malibu: { name: "Malibu", color: 0xdcdcdc, len: 4.933, wid: 1.854, wb: 2.829, acc: 3.4, type: "sedan", model: "malibu", yaw: Math.PI },
   spark: { name: "Spark", color: 0xd8262f, len: 3.64, wid: 1.597, wb: 2.375, acc: 2.6, type: "hatch", cabH: 0.6 },
   damas: { name: "Damas", color: 0xfafafa, len: 3.485, wid: 1.4, wb: 1.84, acc: 2.2, type: "van", model: "damas", yaw: -Math.PI / 2 },
@@ -101,7 +101,7 @@ function carMesh(spec, src) {
   const g = new THREE.Group();
   g.wheels = [];
   attachModel(g, spec, src);
-  if (spec.model === "gentra" || spec.model === "malibu") bindModelLamps(g, spec.model);
+  if (["gentra", "malibu", "cobalt"].includes(spec.model)) bindModelLamps(g, spec.model);
   else addLamps(g, spec, true);
   return g;
 }
@@ -119,6 +119,10 @@ function bindModelLamps(car, model) {
       if (/povorotnikler|^povo_/.test(name)) role = "indicator";
       else if (/^faralar_on|^fara_glass/.test(name)) role = "head";
       else if (/^arxa[_ ]stop/.test(name) || source.name === "right_rear_light") role = "brake";
+    } else if (model === "cobalt") {
+      if (/^fara_(left|right)/.test(name)) role = "head";
+      else if (/^(ascende_(left|right)|luzdefreio_)/.test(name)) role = "brake";
+      else if (/^bump_front_ok.*(left|right).*light/.test(name)) role = "indicator";
     } else {
       role = { malibuorange: "indicator", malibured: "brake", tled: "running" }[source.name];
     }
@@ -363,7 +367,7 @@ function makeCourse(spec) {
   const sign = (f, u, v, types, back = false) => {
     const g = grp(f), s = new THREE.Group(); s.position.set(u, 0, -v); if (back) s.rotation.y = Math.PI; g.add(s);
     box(s, 0.07, 2.2 + 0.7 * (types.length - 1), 0.07, 0, 1.1 + 0.35 * (types.length - 1), 0, poleMat);
-    types.forEach((t, i) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.7), new THREE.MeshBasicMaterial({ map: signTexture(t), transparent: true }));
+    types.forEach((t, i) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.7), new THREE.MeshBasicMaterial({ map: signTexture(t), transparent: true, toneMapped: false }));
       m.position.set(0, 2.3 + 0.72 * (types.length - 1 - i), 0.05); s.add(m);
       const bk = new THREE.Mesh(new THREE.PlaneGeometry(0.66, 0.66), backMat); bk.rotation.y = Math.PI; bk.position.set(0, m.position.y, 0.03); s.add(bk); });
     return s;
@@ -676,20 +680,32 @@ function makeCourse(spec) {
   const tex = document.createElement("canvas"); tex.width = cw; tex.height = ch; const tc = tex.getContext("2d");
   const img = tc.createImageData(cw, ch), px = img.data;
   let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  // Interpolate a coarse field once into the course map. Surface wear stays
+  // anchored to the track as the camera moves, including in light mode.
+  const cell = 32, cols = Math.ceil(cw / cell) + 1;
+  const patches = Float32Array.from({ length: cols * (Math.ceil(ch / cell) + 1) }, () => rnd() - 0.5);
   for (let i = 0; i < N; i++) {
+    const x = i % cw, y = Math.floor(i / cw);
+    const corner = Math.floor(y / cell) * cols + Math.floor(x / cell);
+    const u = (x % cell) / cell, v = (y % cell) / cell;
+    const mix = THREE.MathUtils.lerp;
+    const patch = mix(mix(patches[corner], patches[corner+1], u),
+      mix(patches[corner+cols], patches[corner+cols+1], u), v);
     let r, g, b; const n = (rnd() - 0.5) * 10;
     if (road01[i]) {
       if (dIn[i] <= 1.5) [r, g, b] = zone[i] ? [242, 194, 0] : [245, 245, 245];      // 1.4 (sariq) yoki 1.1 (oq) chiziq
       else {
         const shoulder = Math.max(0, 1 - dIn[i] / 9) * 9;
-        r = 72 + shoulder + n; g = r + 2; b = r + 5;
+        const edgeDistance = dIn[i] / PX;
+        const wheelWear = Math.max(0, 1 - Math.abs(edgeDistance - 0.85) / 0.38)
+          + Math.max(0, 1 - Math.abs(edgeDistance - 2.35) / 0.38);
+        r = 77 + shoulder + n + patch * 15 - wheelWear * 5; g = r + 1; b = r + 3;
       }
     } else if (dOut[i] <= 1.5) [r, g, b] = [96 + n, 100 + n, 104 + n];                // chiziqdan bordyurgacha 0,1 m
     else if (dOut[i] <= 4.5) { const x = i % cw, y = (i / cw) | 0, s = ((x + y) / 10 | 0) % 2; [r, g, b] = s ? [235, 235, 235] : [40, 40, 40]; }  // bordyur
     else {
-      const x = i % cw, y = Math.floor(i / cw);
-      const stripe = ((y >> 5) % 2) * 4 + ((x >> 6) % 2) * 2;
-      r = 90 + n + stripe; g = 122 + n + stripe; b = 64 + n;
+      const mottling = patch * 27;
+      r = 96 + n + mottling; g = 116 + n + mottling; b = 64 + n + patch * 12;
     }
     px[i * 4] = r; px[i * 4 + 1] = g; px[i * 4 + 2] = b; px[i * 4 + 3] = 255;
   }
@@ -787,16 +803,33 @@ function makeCourse(spec) {
   return { root, mods, lights, path, drivable, two, height, W, RW, start: { x: 0, z: D / 2 + 0.6, h: 0 }, bounds: { X0, Z0, w: cw / PX, h: ch / PX } };
 }
 
+function makeContactShadow(spec) {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 128;
+  const ctx = canvas.getContext("2d");
+  const shade = ctx.createRadialGradient(64, 64, 12, 64, 64, 64);
+  shade.addColorStop(0, "rgba(0,0,0,0.55)");
+  shade.addColorStop(0.65, "rgba(0,0,0,0.38)");
+  shade.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = shade; ctx.fillRect(0, 0, 128, 128);
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(spec.wid * 1.26, spec.len * 1.16),
+    new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(canvas), transparent: true,
+      depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.y = 0.024;
+  return mesh;
+}
+
 function buildWorld(scene) {
   // osmon (fizik modeldagi quyosh nuri tarqalishi)
   const sky = new Sky(); sky.scale.setScalar(900); scene.add(sky);
-  const sunDir = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(55), THREE.MathUtils.degToRad(200));
+  const sunDir = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(55), THREE.MathUtils.degToRad(110));
   Object.assign(sky.material.uniforms, {}); sky.material.uniforms.sunPosition.value.copy(sunDir);
-  sky.material.uniforms.turbidity.value = 6; sky.material.uniforms.rayleigh.value = 1.6;
+  sky.material.uniforms.turbidity.value = 2.4; sky.material.uniforms.rayleigh.value = 1.6;
   sky.material.uniforms.mieCoefficient.value = 0.004; sky.material.uniforms.mieDirectionalG.value = 0.8;
-  scene.fog = new THREE.Fog(0xc9dcea, 90, 260);
-  scene.add(new THREE.HemisphereLight(0xdfefff, 0x55703a, 0.75));
-  const sun = new THREE.DirectionalLight(0xfff4e0, 2.2); sun.castShadow = true;
+  scene.fog = new THREE.Fog(0xa8c6da, 130, 350);
+  scene.add(new THREE.HemisphereLight(0xdfefff, 0x48523d, 0.65));
+  const sun = new THREE.DirectionalLight(0xfff4e0, 1.8); sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -28, right: 28, top: 28, bottom: -28, near: 1, far: 120 });
   sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.03; sun.userData.dir = sunDir; scene.add(sun, sun.target);
   // o't (shovqinli tekstura)
@@ -805,6 +838,7 @@ function buildWorld(scene) {
   for (let i = 0; i < 9000; i++) { const v = Math.random(); g.fillStyle = v < 0.5 ? "rgba(40,90,30,0.35)" : v < 0.85 ? "rgba(120,170,80,0.3)" : "rgba(150,140,80,0.25)"; g.fillRect(Math.random() * 256, Math.random() * 256, 2, 2); }
   const gt = new THREE.CanvasTexture(gc); gt.wrapS = gt.wrapT = THREE.RepeatWrapping; gt.repeat.set(220, 220); gt.colorSpace = THREE.SRGBColorSpace; gt.anisotropy = 8;
   const grass = new THREE.Mesh(new THREE.PlaneGeometry(1200, 1200), new THREE.MeshStandardMaterial({ map: gt, roughness: 1 }));
+  grass.renderOrder = -2; grass.material.depthWrite = false;
   grass.rotation.x = -Math.PI / 2; grass.position.y = -0.01; grass.receiveShadow = true; scene.add(grass);
   // o'quv binosi va bayroq (yo'llardan sharqda)
   const bld = new THREE.Group(); bld.position.set(22, 0, -12); scene.add(bld);
@@ -890,7 +924,7 @@ const Drive = {
     const cv = ui("cv");
     const r = this.renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true });
     r.shadowMap.type = THREE.PCFSoftShadowMap;
-    r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 0.85;
+    r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 0.72;
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(60, 1, 0.05, 1200);
     this.world = buildWorld(this.scene);
@@ -898,10 +932,17 @@ const Drive = {
     const environment = new THREE.Scene();
     const sky = this.scene.children.find(child => child instanceof Sky);
     environment.add(sky.clone());
+    // A shaded ground hemisphere gives side windows and chrome a horizon.
+    const horizon = new THREE.Mesh(new THREE.CircleGeometry(850, 48),
+      new THREE.MeshBasicMaterial({ color: 0x636556 }));
+    horizon.rotation.x = -Math.PI / 2;
+    horizon.position.y = -1.5;
+    environment.add(horizon);
     const probe = new THREE.PMREMGenerator(r);
     this.scene.environment = probe.fromScene(environment, 0, 0.1, 1600).texture;
-    this.scene.environmentIntensity = 0.45;
+    this.scene.environmentIntensity = 0.30;
     probe.dispose();
+    horizon.geometry.dispose(); horizon.material.dispose();
     this.lowBeams = [-1, 1].map(side => {
       const light = new THREE.SpotLight(0xffefd5, 32, 30, 0.43, 0.65, 1.4);
       this.scene.add(light, light.target);
@@ -986,6 +1027,7 @@ const Drive = {
     removeSessionObject(this.scene, this.carObj);
     this.carObj = carMesh(spec, carSource); this.cameraReady = false; this.scene.add(this.carObj); this.spec = spec;
     this.carObj.traverse(o => { if (o.isMesh) o.castShadow = true; });
+    this.carObj.add(makeContactShadow(spec));
     // kabinadan ko'rinadigan kapot
     removeSessionObject(this.scene, this.hood);
     this.hood = null;
