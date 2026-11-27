@@ -348,7 +348,7 @@ function signTextureOld(type) {
 }
 
 // ---------- AVTODROMNI QURISH (mashina o'lchamiga qarab — 16-band) ----------
-function makeCourse(spec) {
+function makeCourse(spec, parkedModels) {
   const V = spec.wid, D = spec.len, K = V - 0.25;
   const W = Math.max(3.0, Math.floor(V * 2.5 * 10) / 10);    // mashq yo'laklari: 2÷2,5·V (rasmiy oraliqning yuqori chegarasi)
   const RW = Math.max(3.5, W);                              // oddiy yo'l: kamida 3,0 m (2-bob 6-band)
@@ -554,13 +554,13 @@ function makeCourse(spec) {
     paint(f, c => { D_.dashV(c, RW / 2, a, a + Lp, 0.15, YEL, 0.25); D_.bar(c, edge - ctrlD - 0.1, a, edge - ctrlD, a + Lp, WHT); });
     sign(f, edge + 0.7, a, ["5.15"]);
     const parking = grp(f);
-    for (const [carSpec, station] of [[CARS.spark, a - CARS.spark.len / 2 - 0.45],
+    for (const [carSpec, station] of [[CARS.gentra, a - CARS.gentra.len / 2 - 0.45],
                                      [CARS.cobalt, a + Lp + CARS.cobalt.len / 2 + 0.45]]) {
       const pad = new THREE.Mesh(new THREE.PlaneGeometry(Dp - 0.2, carSpec.len + 0.6), mat(0x5b6065));
       pad.rotation.x = -Math.PI / 2;
       pad.position.set(edge - Dp / 2, 0.012, -station);
       parking.add(pad);
-      const parked = simpleCar(carSpec);
+      const parked = carMesh(carSpec, parkedModels[carSpec.model]);
       parked.position.set(edge - Dp / 2, 0, -station);
       parking.add(parked);
     }
@@ -822,7 +822,7 @@ function makeCourse(spec) {
     for (let i = 6; i < path.length; i += 9) { const a = path[i], b = path[Math.min(i + 1, path.length - 1)], dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz) || 1;
       const ox = a.x - dz / L * (RW / 2 + 1.6), oz = a.z + dx / L * (RW / 2 + 1.6);
       if (nearRoad(ox, oz, 1)) continue;
-      box(root, 0.14, 6, 0.14, ox, 3, oz, pm); const arm = box(root, 0.08, 0.08, 1.4, ox, 5.95, oz, pm); arm.rotation.y = Math.atan2(-dz, dx) + Math.PI / 2;
+      box(root, 0.14, 6, 0.14, ox, 3, oz, pm); const arm = box(root, 0.08, 0.08, 1.4, ox + dz / L * 0.6, 5.95, oz - dx / L * 0.6, pm); arm.rotation.y = Math.atan2(dz, -dx);
       const lamp = box(root, 0.5, 0.12, 0.25, ox + dz / L * 1.2, 5.88, oz - dx / L * 1.2, lm); lamp.rotation.y = arm.rotation.y; } }
   // soyalar
   root.traverse(o => { if (o.isMesh && o !== ground) { o.castShadow = true; o.receiveShadow = true; } });
@@ -1051,8 +1051,11 @@ const Drive = {
     await tick();
     const spec = CARS[this.carId];
     removeSessionObject(this.scene, this.course?.root);
-    this.course = makeCourse(spec); this.scene.add(this.course.root);
+    const parkedModels = Object.fromEntries(await Promise.all(["gentra", "cobalt"].map(async name =>
+      [name, await loadModel(name).catch(() => null)])));
+    this.course = makeCourse(spec, parkedModels); this.scene.add(this.course.root);
     removeSessionObject(this.scene, this.carObj);
+    this.nativeCabin = Boolean(carSource && spec.model === "cobalt");
     this.carObj = carMesh(spec, carSource); this.cameraReady = false; this.scene.add(this.carObj); this.spec = spec;
     this.carObj.traverse(o => { if (o.isMesh) o.castShadow = true; });
     this.carObj.add(makeContactShadow(spec));
@@ -1356,7 +1359,7 @@ const Drive = {
     // quyosh soyasi mashina atrofida
     const sun = this.world.sun; sun.target.position.set(c.x, 0, c.z); sun.position.copy(sun.target.position).addScaledVector(sun.userData.dir, 60);
     const cabin = this.camMode === 0;
-    o.visible = !cabin; if (this.hood) this.hood.visible = cabin;
+    o.visible = !cabin || this.nativeCabin; if (this.hood) this.hood.visible = cabin && !this.nativeCabin;
     r.autoClear = true; r.render(this.scene, cam);
     const showM = cabin || this.mirrorsOn; this.mirrors[0].frame.visible = this.mirrors[0].glass.visible = cabin;
     if (!showM) return;
@@ -1369,7 +1372,7 @@ const Drive = {
       for (const m of this.mirrors) { if (m.id === "rear" && !cabin) continue; const [pos, lk, showCar] = conf[m.id]; m.cam.position.copy(pos); m.cam.lookAt(lk);
         o.visible = showCar; if (this.hood) this.hood.visible = false;
         r.setRenderTarget(m.rt); r.render(this.scene, m.cam); }
-      r.setRenderTarget(null); o.visible = !cabin; if (this.hood) this.hood.visible = cabin;
+      r.setRenderTarget(null); o.visible = !cabin || this.nativeCabin; if (this.hood) this.hood.visible = cabin && !this.nativeCabin;
     }
     r.autoClear = false; r.clearDepth(); r.render(this.hud, this.hudCam); r.autoClear = true;
   },
