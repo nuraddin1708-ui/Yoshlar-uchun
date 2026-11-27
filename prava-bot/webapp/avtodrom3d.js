@@ -1031,7 +1031,7 @@ const ui = id => document.getElementById(id);
 const haptic = (kind, v) => { const h = window.Telegram?.WebApp?.HapticFeedback; if (!h) return; kind === "impact" ? h.impactOccurred(v) : kind === "sel" ? h.selectionChanged() : h.notificationOccurred(v); };
 const WHEEL_MAX = 540;      // rul g'ildiragi: chapga/o'ngga 1,5 aylanish (≈ 14:1 uzatish)
 const Drive = {
-  keys: {}, run: false, camMode: 1, mirrorsOn: false, carId: "cobalt",
+  keys: {}, run: false, camMode: 1, mirrorsOn: false, cabinSideMirrorsOn: true, carId: "cobalt",
   ctl: { wheel: 0, touch: false, gas: 0, brake: 0, gear: "P", sigL: false, sigR: false, hazard: false, horn: false, belt: false },
   init() {
     if (this.hudCam) return;
@@ -1073,6 +1073,9 @@ const Drive = {
     });
     this.hud = new THREE.Scene(); this.hudCam = new THREE.OrthographicCamera(0, 1, 1, 0, -1, 1);
     this.mirrors.forEach(m => this.hud.add(m.frame, m.glass));
+    const hudSize = new ResizeObserver(() => this.resize());
+    hudSize.observe(ui("game"));
+    ui("game").querySelectorAll(".gtop, .gstatus").forEach(panel => hudSize.observe(panel));
     addEventListener("resize", () => { this.resize(); this.checkOrient(); });
   },
   // yuklanish ekrani: og'ir qurilishdan oldin ko'rsatiladi, birinchi kadrlar chizilgach yo'qoladi
@@ -1195,20 +1198,48 @@ const Drive = {
     this.renderer.setSize(w, h, false); ui("cv").style.width = w + "px"; ui("cv").style.height = h + "px";
     this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
     Object.assign(this.hudCam, { left: 0, right: w, top: h, bottom: 0 }); this.hudCam.updateProjectionMatrix();
-    // ko'zgular joylashuvi (piksel): salon ko'zgusi tepada o'rtada, yon ko'zgular chetlarda
-    const rw = Math.min(w * 0.3, 360), rh = rw / 3.2, sw = Math.min(w * 0.17, 200), sh = sw / 1.6;
-    const place = (m, cx, cy, ww, hh) => { m.glass.position.set(cx, cy, 0); m.glass.scale.set(ww, hh, 1); m.frame.position.set(cx, cy, -0.1); m.frame.scale.set(ww + 8, hh + 8, 1); };
-    // portretda salon ko'zgusi HUD qatoridan (1/12) pastroqda turadi; tablo esa ko'zgu ostiga tushadi
-    const top0 = 32;
-    place(this.mirrors[0], w / 2, h - top0 - rh / 2, rw, rh);
-    ui("game")?.style.setProperty("--mirB", Math.round(top0 + rh + 10) + "px");
-    if (this.camMode === 0) { place(this.mirrors[1], 6 + sw / 2, h * 0.665, sw, sh); place(this.mirrors[2], w - 6 - sw / 2, h * 0.665, sw, sh); }
-    else { const mw = Math.min(w * 0.14, 190), mh = mw / 1.75, y = h - 12 - mh / 2; place(this.mirrors[1], w * 0.5 - mw * 0.58, y, mw, mh); place(this.mirrors[2], w * 0.5 + mw * 0.58, y, mw, mh); }
+    this.layoutMirrors(G, w, h);
+  },
+  layoutMirrors(game, w, h) {
+    const leftTop = game.querySelector(".gtop.gl"), rightTop = game.querySelector(".gtop.gr");
+    const status = game.querySelector(".gstatus");
+    const statusBottom = status.offsetTop + status.offsetHeight;
+    const gutter = leftTop.offsetLeft;
+    const place = (m, left, top, width, height) => {
+      const x = left + width / 2, y = h - top - height / 2;
+      m.glass.position.set(x, y, 0); m.glass.scale.set(width, height, 1);
+      m.frame.position.set(x, y, -0.1); m.frame.scale.set(width + 4, height + 4, 1);
+    };
+    // Markaziy ko'zgu yuqori panellar orasiga, yon ko'zgular boshqaruvlar orasiga sig'adi.
+    const rearLeft = leftTop.offsetLeft + leftTop.offsetWidth + 6;
+    const rearRight = rightTop.offsetLeft - 6;
+    const rearWidth = Math.max(0, Math.min(w * 0.22, 184, h * 0.55, rearRight - rearLeft));
+    const rearHeight = rearWidth / 3.2;
+    const rearX = Math.max(rearLeft, Math.min((w - rearWidth) / 2, rearRight - rearWidth));
+    place(this.mirrors[0], rearX, leftTop.offsetTop + 2, rearWidth, rearHeight);
+    const side = (mirror, panelBottom, controls, right) => {
+      const top = panelBottom + 5, bottom = controls.offsetTop - 5;
+      const height = Math.max(0, Math.min(w * 0.11 / 1.6, 62, bottom - top));
+      const width = height * 1.6;
+      const y = Math.max(top, Math.min(h * 0.34, bottom - height));
+      place(mirror, right ? w - gutter - width : gutter, y, width, height);
+    };
+    side(this.mirrors[1], statusBottom, game.querySelector(".drive-left"), false);
+    const rightTopBottom = rightTop.offsetTop + rightTop.offsetHeight;
+    side(this.mirrors[2], rightTopBottom, game.querySelector(".drive-right"), true);
+    game.style.setProperty("--top-bottom", Math.max(leftTop.offsetTop + leftTop.offsetHeight, rightTopBottom) + "px");
+    game.style.setProperty("--status-right", status.offsetLeft + status.offsetWidth + "px");
+    game.style.setProperty("--mirror-bottom", (this.camMode === 0 ? leftTop.offsetTop + rearHeight + 4 : 0) + "px");
   },
   // Kamera: orqadan → kabina → tepadan → old-yon tomondan.
   toggleLamps() { this.lampsOn = !this.lampsOn; this.syncUI(); },
   toggleCam() { this.cameraReady = false; this.camMode = { 1: 0, 0: 2, 2: 3, 3: 1 }[this.camMode]; this.syncUI(); this.resize(); },
-  toggleMirrors() { this.mirrorsOn = !this.mirrorsOn; haptic("sel"); this.syncUI(); this.resize(); },
+  toggleMirrors() {
+    if (this.camMode === 0) this.cabinSideMirrorsOn = !this.cabinSideMirrorsOn;
+    else this.mirrorsOn = !this.mirrorsOn;
+    haptic("sel");
+    this.syncUI();
+  },
   hazard() { const c = this.ctl; c.hazard = !c.hazard; Sound.click(true); haptic("sel"); this.syncUI(); },
   // jonli mini-xarita: avtodrom yo'llari bir marta chiziladi, har kadrda mashina atrofi ko'rsatiladi
   buildMap() {
@@ -1225,12 +1256,13 @@ const Drive = {
   drawMap() {
     const m = ui("mmap"); if (!m || !this.mapImg) return; const g = m.getContext("2d"), r = devicePixelRatio || 1, w = Math.round(m.clientWidth * r), h = Math.round(m.clientHeight * r);
     if (m.width !== w || m.height !== h) { m.width = w; m.height = h; }
-    const { cv, S } = this.mapImg, B = this.course.bounds, c = this.car, span = 100, k = w / span;   // ~70 m ko'rinadi
+    const { cv, S } = this.mapImg, B = this.course.bounds, c = this.car, span = 100, k = w / span;
     g.fillStyle = "#2e5434"; g.fillRect(0, 0, w, h);
     const sx = (c.x - B.X0) * S - span * S / 2, sy = (c.z - B.Z0) * S - span * S / 2 * h / w;
     g.imageSmoothingEnabled = true; g.drawImage(cv, sx, sy, span * S, span * S * h / w, 0, 0, w, h);
     const [fx, fz] = this.fwd(); g.save(); g.translate(w / 2, h / 2); g.rotate(Math.atan2(fz, fx) + Math.PI / 2);
-    const a = 2.4 * k, b = 1.2 * k; g.fillStyle = "#38bdf8"; g.strokeStyle = "#fff"; g.lineWidth = 2 * r;
+    const a = Math.max(2.4 * k, 3 * r), b = a / 2;
+    g.fillStyle = "#38bdf8"; g.strokeStyle = "#fff"; g.lineWidth = 1.5 * r;
     g.beginPath(); g.roundRect(-b, -a, 2 * b, 2 * a, b * 0.6); g.fill(); g.stroke();
     g.fillStyle = "#fff"; g.beginPath(); g.moveTo(0, -a - 3 * r); g.lineTo(-b * 0.7, -a + b); g.lineTo(b * 0.7, -a + b); g.closePath(); g.fill(); g.restore();
   },
@@ -1257,9 +1289,10 @@ const Drive = {
     document.querySelectorAll("#gearbox button").forEach(b => b.classList.toggle("on", b.dataset.g === c.gear));
     ui("bSigL")?.classList.toggle("on", c.sigL); ui("bSigR")?.classList.toggle("on", c.sigR); ui("bHaz")?.classList.toggle("on", c.hazard);
     ui("bLamps").setAttribute("aria-pressed", String(!!this.lampsOn));
-    ui("bMir")?.classList.toggle("on", this.mirrorsOn || this.camMode === 0);
+    const sideMirrors = this.camMode === 0 ? this.cabinSideMirrorsOn : this.mirrorsOn;
+    ui("bMir").classList.toggle("on", sideMirrors);
+    ui("bMir").setAttribute("aria-pressed", String(sideMirrors));
     ui("bBelt")?.classList.toggle("on", c.belt); if (ui("bBelt")) ui("bBelt").title = c.belt ? "Kamar taqilgan" : "Kamarni taqing";
-    ui("game")?.classList.toggle("cabin", this.camMode === 0);
     if (ui("gearInd")) ui("gearInd").textContent = c.gear;
   },
   say(t, sec = 4, voice) { const m = ui("hMsg"); m.textContent = t; m.style.display = "block"; this.msgT = sec; window.Voice?.say(voice || t); },
@@ -1436,7 +1469,7 @@ const Drive = {
     }
     const eyeH = s.type === "van" ? 1.42 : s.type === "hatch" ? 1.2 : 1.14;
     let tp, look;
-    if (this.camMode === 0) { tp = P(-0.25, -0.36, eyeH); look = P(12, -0.36, eyeH - 1.1); cam.fov = 72; }          // haydovchi o'rni (chap tomonda)
+    if (this.camMode === 0) { tp = P(-0.25, -0.36, eyeH); look = P(12, -0.36, eyeH - 0.62); cam.fov = 60; }          // haydovchi o'rni (chap tomonda)
     else if (this.camMode === 1) { tp = P(-7, 0, 3.2); look = P(4, 0, 0.8); cam.fov = 60; }
     else if (this.camMode === 3) { tp = P(s.len / 2 + 4.1, -2.2, 1.65); look = P(0, 0, 0.75); cam.fov = 46; }
     else { tp = new THREE.Vector3(c.x, c.y + 22, c.z + 0.01); look = new THREE.Vector3(c.x, 0, c.z); cam.fov = 60; }
@@ -1449,15 +1482,18 @@ const Drive = {
     const cabin = this.camMode === 0;
     o.visible = !cabin || this.nativeCabin; if (this.hood) this.hood.visible = cabin && !this.nativeCabin;
     r.autoClear = true; r.render(this.scene, cam);
-    const showM = cabin || this.mirrorsOn; this.mirrors[0].frame.visible = this.mirrors[0].glass.visible = cabin;
-    if (!showM) return;
+    const sides = cabin ? this.cabinSideMirrorsOn : this.mirrorsOn;
+    for (const m of this.mirrors) {
+      m.frame.visible = m.glass.visible = (m.id === "rear" ? cabin : sides) && m.glass.scale.x > 0;
+    }
+    if (!cabin && !sides) return;
     const mirrorInterval = this.opts.light ? 4 : 2;
     if ((this.frame = (this.frame + 1) % mirrorInterval) === 0) {
       const sideY = eyeH - 0.15, conf = {
         rear: [P(0.1, 0, eyeH + 0.1), P(-30, 0, eyeH - 0.6), false],
         left: [P(0.55, -(s.wid / 2 + 0.1), sideY), P(-30, -(s.wid / 2 + 5), sideY - 0.9), true],
         right: [P(0.55, s.wid / 2 + 0.1, sideY), P(-30, s.wid / 2 + 5, sideY - 0.9), true] };
-      for (const m of this.mirrors) { if (m.id === "rear" && !cabin) continue; const [pos, lk, showCar] = conf[m.id]; m.cam.position.copy(pos); m.cam.lookAt(lk);
+      for (const m of this.mirrors) { if (!m.glass.visible) continue; const [pos, lk, showCar] = conf[m.id]; m.cam.position.copy(pos); m.cam.lookAt(lk);
         o.visible = showCar; if (this.hood) this.hood.visible = false;
         r.setRenderTarget(m.rt); r.render(this.scene, m.cam); }
       r.setRenderTarget(null); o.visible = !cabin || this.nativeCabin; if (this.hood) this.hood.visible = cabin && !this.nativeCabin;
