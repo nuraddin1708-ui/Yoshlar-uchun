@@ -348,7 +348,73 @@ function signTextureOld(type) {
 }
 
 // ---------- AVTODROMNI QURISH (mashina o'lchamiga qarab — 16-band) ----------
+// A metre-scale pedestrian facing local -Z. Shared geometry keeps the rig small.
+function makePedestrian() {
+  const root = new THREE.Group();
+  const material = color => new THREE.MeshStandardMaterial({ color, roughness: 0.86 });
+  const skin = material(0xb78161), hair = material(0x302824), jacket = material(0x365951);
+  const denim = material(0x344352), shoe = material(0x362f2c), cuff = material(0x283f39);
+  const round = new THREE.SphereGeometry(1, 12, 10);
+  function joint(parent, x, y, z) {
+    const node = new THREE.Group();
+    parent.add(node); node.position.set(x, y, z);
+    return node;
+  }
+  function oval(parent, surface, x, y, z, width, height, depth) {
+    const mesh = new THREE.Mesh(round, surface);
+    mesh.position.set(x,y,z); mesh.scale.set(width,height,depth);
+    parent.add(mesh);
+    return mesh;
+  }
+  const hips = joint(root, 0, 0.9, 0), chest = joint(hips, 0, 0.06, 0);
+  oval(hips, denim, 0, 0.02, 0, 0.167, 0.126, 0.116);
+  const outline = [[0.136,-0.03],[0.162,0.005],[0.147,0.14],[0.181,0.31],[0.19,0.39],[0.15,0.44],[0.082,0.46]];
+  const torso = new THREE.Mesh(new THREE.LatheGeometry(outline.map(([r,y]) => new THREE.Vector2(r,y)),16), jacket);
+  torso.scale.z = 0.69; chest.add(torso);
+  oval(chest, cuff, 0,0.436,0,0.087,0.043,0.073);
+  const neck = joint(chest, 0,0.455,0);
+  oval(neck,skin,0,0.035,0,0.055,0.075,0.056);
+  oval(neck,skin,0,0.158,-0.01,0.091,0.125,0.094);
+  oval(neck,hair,0,0.224,0.005,0.095,0.077,0.098);
+  oval(neck,skin,0,0.151,-0.096,0.023,0.03,0.027);
+  const limbs = [-1,1].map(side => {
+    oval(neck,skin,side*0.089,0.162,0,0.015,0.027,0.017);
+    const hip = joint(hips,side*0.084,0,0), knee = joint(hip,0,-0.425,0);
+    oval(hip,denim,0,-0.2,0,0.089,0.243,0.093);
+    oval(knee,denim,0,-0.19,0,0.068,0.224,0.067);
+    const ankle = joint(knee,0,-0.425,0);
+    oval(ankle,shoe,0,-0.003,-0.046,0.069,0.048,0.133);
+    const shoulder = joint(chest,side*0.172,0.36,0);
+    shoulder.rotation.z = side*0.09;
+    const elbow = joint(shoulder,0,-0.282,0);
+    oval(shoulder,jacket,0,-0.129,0,0.069,0.177,0.073);
+    oval(elbow,jacket,0,-0.121,0,0.055,0.15,0.054);
+    oval(elbow,skin,0,-0.289,0,0.042,0.08,0.037);
+    return {hip,knee,ankle,shoulder,elbow};
+  });
+  return {root, pose(distance, stride, glance) {
+    const phase = distance * 2*Math.PI / 1.42;
+    hips.position.y = 0.886 + (1-Math.cos(2*phase))*0.009*stride;
+    chest.rotation.y = -0.09*Math.sin(phase)*stride;
+    neck.rotation.y = glance - chest.rotation.y*0.7;
+    limbs.forEach(({hip,knee,ankle,shoulder,elbow},i) => {
+      const theta = phase + i*Math.PI;
+      const reach = Math.sin(theta)*0.305*stride;
+      const lift = Math.max(0,Math.cos(theta))**2*0.1*stride;
+      const drop = hips.position.y - 0.052 - lift;
+      // Solve hip and knee to keep the shoe sole on the ground in stance.
+      const bend = 2*Math.acos(Math.min(1, Math.hypot(reach,drop)/0.85));
+      hip.rotation.x = Math.atan2(reach,drop) + bend/2;
+      knee.rotation.x = -bend;
+      ankle.rotation.x = -hip.rotation.x-knee.rotation.x;
+      shoulder.rotation.x = -0.34*Math.sin(theta)*stride;
+      elbow.rotation.x = 0.16 + 0.13*(1-Math.sin(theta))*stride;
+    });
+  }};
+}
+
 function makeCourse(spec, parkedModels) {
+  let advancePedestrian;
   const V = spec.wid, D = spec.len, K = V - 0.25;
   const W = Math.max(3.0, Math.floor(V * 2.5 * 10) / 10);    // mashq yo'laklari: 2÷2,5·V (rasmiy oraliqning yuqori chegarasi)
   const RW = Math.max(3.5, W);                              // oddiy yo'l: kamida 3,0 m (2-bob 6-band)
@@ -413,16 +479,25 @@ function makeCourse(spec, parkedModels) {
   { const f = P; rect(f, -RW / 2, RW / 2, 0, 10);
     paint(f, c => D_.zebra(c, -RW / 2, RW / 2, 4, 7));
     sign(f, RW / 2 + 0.8, 4, ["5.16"]); sign(f, -RW / 2 - 0.8, 4, ["5.16"]);
-    const g = grp(f), ped = new THREE.Group();
-    const cloth = mat(0x1e88e5), skin = mat(0xd7a679), dark = mat(0x333333);
-    box(ped, 0.42, 0.62, 0.26, 0, 1.18, 0, cloth); const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 10), skin); head.position.y = 1.62; ped.add(head);
-    const legs = [-0.1, 0.1].map(x => { const l = box(ped, 0.14, 0.86, 0.16, x, 0.43, 0, dark); l.geometry.translate(0, -0.43, 0); l.position.y = 0.86; return l; });
-    ped.position.set(-RW / 2 - 2, 0, -5.5); ped.rotation.y = -Math.PI / 2; g.add(ped);
+    const g = grp(f), pedestrian = makePedestrian(), ped = pedestrian.root;
+    const startX = -RW / 2 - 2, endX = RW / 2 + 2;
+    ped.position.set(startX, 0, -5.5); ped.rotation.y = -Math.PI / 2; g.add(ped);
+    pedestrian.pose(0,0,-0.38);
+    let crossing = false, elapsed = 0;
+    advancePedestrian = dt => {
+      if (!crossing || ped.position.x >= endX) return;
+      elapsed += dt;
+      const look = Math.sin(Math.min(1, elapsed / 0.65)*Math.PI);
+      const speed = 1.3 * Math.min(1, Math.max(0,(elapsed-0.55)/0.4));
+      ped.position.x = Math.min(endX, ped.position.x + speed*dt);
+      const distance = ped.position.x-startX;
+      const stride = Math.min(1, distance/0.32, (endX-ped.position.x)/0.38);
+      pedestrian.pose(distance, stride, -0.38*Math.max(0,1-elapsed/0.65)+0.48*look);
+    };
     pts(f, [[0, 10]]); P = adv(f, 0, 10);
     exitAt(M({ id: "zebra", name: "Piyodalar o'tish joyi", ped, f, tick(d, dt) {
       const st = this.st, fr = W2L(f, ...d.front()), rr = W2L(f, ...d.rear());
-      if (!st.go && fr[1] > -7) st.go = true;
-      if (st.go && ped.position.x < RW / 2 + 2) { ped.position.x += 1.3 * dt; st.ph = (st.ph || 0) + dt * 7; legs[0].rotation.x = Math.sin(st.ph) * 0.5; legs[1].rotation.x = -Math.sin(st.ph) * 0.5; }
+      if (fr[1] > -7) crossing = true;
       const onRoad = ped.position.x > -RW / 2 - 0.3 && ped.position.x < RW / 2 + 0.3;
       if (onRoad && fr[1] > 4 && rr[1] < 7 && !st.err) { st.err = true; d.err("Piyodalar o'tish joyida piyodaga yo'l bermadingiz"); }
     } }), P); }
@@ -734,7 +809,8 @@ function makeCourse(spec, parkedModels) {
   const drivable = (x, z) => { const i = Math.floor((x - X0) * PX), j = Math.floor((z - Z0) * PX); return i >= 0 && j >= 0 && i < cw && j < ch && road01[j * cw + i] === 1; };
   const nearRoad = (x, z, r) => { for (let a = -r; a <= r; a += 2) for (let b = -r; b <= r; b += 2) if (drivable(x + a, z + b)) return true; return false; };
   // daraxtlar
-  const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.12,0.19,2.5,8),mat(0x655143),70);
+  const maxTrees = 94;
+  const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.12,0.19,2.5,8),mat(0x655143),maxTrees);
   // Shade the underside of each leaf cluster and break up its silhouette.
   const canopy = new THREE.IcosahedronGeometry(1, 2);
   const vertices = canopy.attributes.position, shades = [];
@@ -747,12 +823,23 @@ function makeCourse(spec, parkedModels) {
   }
   canopy.computeVertexNormals();
   canopy.setAttribute("color", new THREE.Float32BufferAttribute(shades, 3));
-  const crowns = new THREE.InstancedMesh(canopy, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), 210);
+  const crowns = new THREE.InstancedMesh(canopy, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), maxTrees * 3);
   const pose = new THREE.Object3D(), foliage = new THREE.Color();
+  // Keep the foliage clear of crossing equipment, signs and exercise props.
+  const keepClear = root.children.filter(item => item !== ground)
+    .map(item => new THREE.Box3().setFromObject(item).expandByScalar(3.5));
+  const planted = [];
   let trees = 0;
-  for (let i = 0; i < 400 && trees < 70; i++) {
-    const x = X0 + rnd() * cw / PX, z = Z0 + rnd() * ch / PX;
-    if (nearRoad(x,z,5) || (x > 3 && x < 30 && z > -26 && z < 10)) continue;
+  for (let i = 0; i < 1800 && trees < maxTrees; i++) {
+    // Reserve the first pass for grass within the driving course's bounds.
+    const inset = i < 600 && trees < 24 ? 14 : 7.5;
+    const x = X0 + inset + rnd() * (cw / PX - 2 * inset);
+    const z = Z0 + inset + rnd() * (ch / PX - 2 * inset);
+    const cell = Math.floor((z - Z0) * PX) * cw + Math.floor((x - X0) * PX);
+    if (dOut[cell] < 6 * PX || (x > 3 && x < 30 && z > -26 && z < 10)) continue;
+    if (keepClear.some(b => x >= b.min.x && x <= b.max.x && z >= b.min.z && z <= b.max.z)) continue;
+    if (planted.some(p => (p.x-x)**2 + (p.z-z)**2 < 25)) continue;
+    planted.push({ x, z });
     const size = 0.78 + rnd() * 0.84;
     pose.position.set(x,1.25*size,z); pose.rotation.set(0,0,0); pose.scale.setScalar(size);
     pose.updateMatrix(); trunks.setMatrixAt(trees,pose.matrix);
@@ -828,7 +915,7 @@ function makeCourse(spec, parkedModels) {
   root.traverse(o => { if (o.isMesh && o !== ground) { o.castShadow = true; o.receiveShadow = true; } });
   ground.receiveShadow = true;
   const height = (x, z) => { for (const r of ramps) { const [u, v] = W2L(r.f, x, z); if (Math.abs(u) <= r.hw && v > r.v0 && v < r.v3) return r.hAt(v); } return 0; };
-  return { root, mods, lights, path, drivable, two, height, W, RW, start: { x: 0, z: D / 2 + 0.6, h: 0 }, bounds: { X0, Z0, w: cw / PX, h: ch / PX } };
+  return { root, mods, lights, advancePedestrian, path, drivable, two, height, W, RW, start: { x: 0, z: D / 2 + 0.6, h: 0 }, bounds: { X0, Z0, w: cw / PX, h: ch / PX } };
 }
 
 function makeContactShadow(spec) {
@@ -1289,6 +1376,7 @@ const Drive = {
     const m = C.mods[this.mi], kmh = Math.abs(c.v) * KMH;
     if (kmh < 18) this.speeding = false;
     else if (kmh > 20.5 && !(m.fast && m.fast(this)) && !this.speeding) { this.speeding = true; this.err("Avtodromda tezlik 20 km/soatdan oshmasligi kerak (3.24 belgisi)"); if (!this.run) return; }
+    C.advancePedestrian(dt);
     m.tick?.(this, dt); if (!this.run) return;
     if ((this.trackT += dt) > 0.25) { this.trackT = 0; if (this.track.length < 8000) this.track.push([c.x, c.z]); }
     if (!m.custom && m.fe && W2L(m.fe, c.x, c.z)[1] > 0) m.done = true;
