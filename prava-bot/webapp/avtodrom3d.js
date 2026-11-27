@@ -43,6 +43,7 @@ function removeSessionObject(scene, root) {
     for (const material of [].concat(node.material || [])) {
       if (modelResources.has(material)) continue;
       resources.add(material);
+      if (material.bumpMap && !modelResources.has(material.bumpMap)) resources.add(material.bumpMap);
       if (material.map && !modelResources.has(material.map) && !signs.has(material.map)) resources.add(material.map);
     }
   });
@@ -713,19 +714,46 @@ function makeCourse(spec) {
   for (const p of paints) { setT(tc, p.f); p.fn(tc); }
   tc.setTransform(1, 0, 0, 1, 0, 0);
   const texture = new THREE.CanvasTexture(tex); texture.anisotropy = 8; texture.colorSpace = THREE.SRGBColorSpace;
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(cw / PX, ch / PX), new THREE.MeshStandardMaterial({ map: texture, roughness: 0.95 }));
+  // Repeat fine aggregate in metre space so close camera views retain detail.
+  const grainCanvas = document.createElement("canvas");
+  grainCanvas.width = grainCanvas.height = 128;
+  const grainContext = grainCanvas.getContext("2d");
+  const grain = grainContext.createImageData(128, 128);
+  for (let i = 0; i < grain.data.length; i += 4) {
+    const value = 90 + Math.floor(rnd() * 100);
+    grain.data.set([value, value, value, 255], i);
+  }
+  grainContext.putImageData(grain, 0, 0);
+  const aggregate = new THREE.CanvasTexture(grainCanvas);
+  aggregate.wrapS = aggregate.wrapT = THREE.RepeatWrapping;
+  aggregate.repeat.set(cw / PX, ch / PX);
+  aggregate.anisotropy = 4;
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(cw / PX, ch / PX),
+    new THREE.MeshStandardMaterial({ map: texture, bumpMap: aggregate, bumpScale: 0.012, roughness: 0.96 }));
   ground.rotation.x = -Math.PI / 2; ground.position.set(X0 + cw / PX / 2, 0.005, Z0 + ch / PX / 2); root.add(ground);
   const drivable = (x, z) => { const i = Math.floor((x - X0) * PX), j = Math.floor((z - Z0) * PX); return i >= 0 && j >= 0 && i < cw && j < ch && road01[j * cw + i] === 1; };
   const nearRoad = (x, z, r) => { for (let a = -r; a <= r; a += 2) for (let b = -r; b <= r; b += 2) if (drivable(x + a, z + b)) return true; return false; };
   // daraxtlar
   const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.12,0.19,2.5,8),mat(0x655143),70);
-  const crowns = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,1),mat(0xffffff),210);
+  // Shade the underside of each leaf cluster and break up its silhouette.
+  const canopy = new THREE.IcosahedronGeometry(1, 2);
+  const vertices = canopy.attributes.position, shades = [];
+  for (let i = 0; i < vertices.count; i++) {
+    const x = vertices.getX(i), y = vertices.getY(i), z = vertices.getZ(i);
+    const radius = 1 + 0.11 * Math.sin(7*x + 4*z) * Math.cos(5*y - 3*z);
+    vertices.setXYZ(i, x*radius, y*radius, z*radius);
+    const light = 0.71 + 0.18*y + 0.09*Math.sin(9*z + 5*x);
+    shades.push(light, light, light*0.93);
+  }
+  canopy.computeVertexNormals();
+  canopy.setAttribute("color", new THREE.Float32BufferAttribute(shades, 3));
+  const crowns = new THREE.InstancedMesh(canopy, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), 210);
   const pose = new THREE.Object3D(), foliage = new THREE.Color();
   let trees = 0;
   for (let i = 0; i < 400 && trees < 70; i++) {
     const x = X0 + rnd() * cw / PX, z = Z0 + rnd() * ch / PX;
     if (nearRoad(x,z,5) || (x > 3 && x < 30 && z > -26 && z < 10)) continue;
-    const size = 0.8 + rnd() * 0.52;
+    const size = 0.78 + rnd() * 0.84;
     pose.position.set(x,1.25*size,z); pose.rotation.set(0,0,0); pose.scale.setScalar(size);
     pose.updateMatrix(); trunks.setMatrixAt(trees,pose.matrix);
     for (let j = 0; j < 3; j++) {
@@ -777,7 +805,7 @@ function makeCourse(spec) {
   root.add(new THREE.Mesh(curbGeometry,new THREE.MeshStandardMaterial({ vertexColors:true, roughness:0.93, side:THREE.DoubleSide })));
   // avtodrom panjarasi — balandligi 2,0 m (talablarning 9-bandi)
   { const fc = document.createElement("canvas"); fc.width = fc.height = 64; const g = fc.getContext("2d");
-    g.strokeStyle = "#9aa4a8"; g.lineWidth = 3; for (let k = -64; k < 128; k += 16) { g.beginPath(); g.moveTo(k, 0); g.lineTo(k + 64, 64); g.moveTo(k + 64, 0); g.lineTo(k, 64); g.stroke(); }
+    g.strokeStyle = "#9aa4a8"; g.lineWidth = 1.6; for (let k = -64; k < 128; k += 16) { g.beginPath(); g.moveTo(k, 0); g.lineTo(k + 64, 64); g.moveTo(k + 64, 0); g.lineTo(k, 64); g.stroke(); }
     const ft = new THREE.CanvasTexture(fc); ft.wrapS = ft.wrapT = THREE.RepeatWrapping;
     const fx0 = X0 + 4, fx1 = X0 + cw / PX - 4, fz0 = Z0 + 4, fz1 = Z0 + ch / PX - 4, postM = mat(0x6f7a80);
     const side = (ax, az, bx, bz) => { const len = Math.hypot(bx - ax, bz - az), t = ft.clone(); t.repeat.set(len / 1.2, 2 / 1.2); t.needsUpdate = true;
