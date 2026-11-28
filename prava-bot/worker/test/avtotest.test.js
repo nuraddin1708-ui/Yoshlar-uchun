@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
+import { buildCourse } from '../src/course.js';
 
 const assets = new URL('../../webapp/', import.meta.url);
 const tickets = JSON.parse(readFileSync(new URL('avtotest/questions.json', assets), 'utf8'));
@@ -33,7 +34,12 @@ test('the imported PDF keeps ticket order, question numbers and answer keys', ()
 });
 
 test('every illustrated question refers to an unmodified imported JPEG', () => {
-  const paths = tickets.flat().filter(q => q.img).map(q => q.img);
+  const illustrated = tickets.flat().filter(q => q.img);
+  for (const { img, imageWidth, imageHeight } of illustrated) {
+    assert.ok(Number.isInteger(imageWidth) && imageWidth > 0, img);
+    assert.ok(Number.isInteger(imageHeight) && imageHeight > 0, img);
+  }
+  const paths = illustrated.map(q => q.img);
   const unique = new Set(paths);
   assert.equal(paths.length, 903);
   assert.equal(unique.size, 848);
@@ -57,4 +63,14 @@ test('the imported questions have topics for practice and analysis', () => {
   assert.equal(byId.get('CP-001-05'), 'Svetofor va tartibga soluvchi ishoralari');
   assert.equal(byId.get('CP-001-09'), 'Birinchi yordam');
   assert.equal(byId.get('CP-095-06'), "To'xtash va to'xtab turish");
+});
+
+test('the active course covers the entire imported bank with free lessons', () => {
+  const questions = tickets.flat();
+  const course = buildCourse(questions, { keyPrefix: 'avtotest-', allFree: true });
+  const lessons = course.flatMap(unit => unit.lessons);
+  assert.equal(course.length, 8);
+  assert.deepEqual(lessons.flatMap(lesson => lesson.ids).sort(), questions.map(q => q.id).sort());
+  assert.equal(new Set(lessons.map(lesson => lesson.key)).size, lessons.length);
+  assert.ok(lessons.every(lesson => lesson.free && lesson.key.startsWith('avtotest-')));
 });
