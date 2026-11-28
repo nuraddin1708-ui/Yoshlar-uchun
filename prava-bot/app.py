@@ -114,8 +114,12 @@ async def api_result(request):
     tg = auth(request)
     u = get_user(tg["id"])
     data = await request.json()
-    if data.get("kind") == "test" and u["paid"]:
-        db.execute("UPDATE users SET best_test=MAX(best_test, ?) WHERE id=?", (int(data.get("score", 0)), u["id"]))
+    if data.get("kind") == "test":
+        try:
+            score = max(0, min(20, int(data.get("score", 0))))
+        except (TypeError, ValueError, OverflowError):
+            score = 0
+        db.execute("UPDATE users SET best_test=MAX(best_test, ?) WHERE id=?", (score, u["id"]))
     elif data.get("kind") == "drive" and data.get("passed"):
         t = int(data.get("time", 0))
         db.execute("UPDATE users SET best_drive=CASE WHEN best_drive IS NULL OR best_drive>? THEN ? ELSE best_drive END WHERE id=?",
@@ -133,7 +137,7 @@ async def api_invoice(request):
 def invoice_args(uid):
     from aiogram.types import LabeledPrice
     return dict(title="Yo'l qoidasi — to'liq versiya",
-                description=f"Barcha {len(QUESTIONS)} savol, imtihon rejimi va avtodrom — cheksiz.",
+                description=f"Barcha {len(QUESTIONS)} ta mavzuli mashq savoli.",
                 payload=f"full:{uid}", currency="XTR",
                 prices=[LabeledPrice(label="To'liq versiya", amount=PRICE_STARS)])
 
@@ -171,7 +175,7 @@ def make_bot():
         u = get_user(m.from_user.id, m.from_user.first_name)
         status = "✅ To'liq versiya ochilgan." if u["paid"] else (
             f"Bepul: {FREE_QUESTIONS} ta savol va avtodromda mashq.\n"
-            f"To'liq versiya: barcha {len(QUESTIONS)} savol va imtihon rejimi.")
+            f"Avtotest biletlari va nazariy imtihon mashqi bepul. To'liq versiya: {len(QUESTIONS)} ta mavzuli mashq savoli.")
         await m.answer(f"Assalomu alaykum, {m.from_user.first_name}! 👋\n"
                        "🚦 Yo'l qoidasi — biz bilan osonroq!\n\n"
                        "Prava imtihoniga tayyorlaning: avtodromda mashina haydang va testlarni yeching.\n\n"

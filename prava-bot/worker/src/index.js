@@ -72,9 +72,9 @@ export class Store extends DurableObject {
     if (chargeId) this.sql.exec("INSERT OR IGNORE INTO payments (charge_id, user_id, amount, at) VALUES (?, ?, ?, ?)", chargeId, id, amount, now());
     return this.getUser(id);
   }
-  saveResult(id, kind, score, passed, time, access) {
-    const u = this.getUser(id);
-    if (kind === "test" && (u.paid || access)) this.sql.exec("UPDATE users SET best_test = MAX(best_test, ?) WHERE id = ?", score, id);
+  saveResult(id, kind, score, passed, time) {
+    this.getUser(id);
+    if (kind === "test") this.sql.exec("UPDATE users SET best_test = MAX(best_test, ?) WHERE id = ?", score, id);
     if (passed && (kind === "drive" || (kind === "test" && score >= 18))) this.addXp(id, 50);
     if (kind === "drive" && passed)
       this.sql.exec("UPDATE users SET best_drive = CASE WHEN best_drive IS NULL OR best_drive > ? THEN ? ELSE best_drive END WHERE id = ?", time, time, id);
@@ -402,7 +402,7 @@ const invoice = async (env, uid) => (await payMode(env)) === "optional" ? {
   payload: `full:${uid}`, currency: "XTR", prices: [{ label: ab("Qo'llab-quvvatlash"), amount: await price(env) }],
 } : {
   title: ab("Yo'l qoidasi — to'liq versiya"),
-  description: ab(`Barcha ${QUESTIONS.length} savol, imtihon rejimi, 3D vaziyatlar va avtodrom — cheksiz.`),
+  description: ab(`Barcha darslar, ${QUESTIONS.length} ta mavzuli mashq savoli va barcha 3D vaziyatlar.`),
   payload: `full:${uid}`, currency: "XTR", prices: [{ label: ab("To'liq versiya"), amount: await price(env) }],
 };
 async function menu(env, origin, u) {
@@ -476,7 +476,7 @@ async function onUpdate(env, origin, up) {
     }
     const u = await store(env).getUser(m.from.id, m.from.first_name || "", m.from.username || "");
     const status = (await payMode(env)) === "optional" ? "✅ Barcha bo'limlar bepul ochiq." : u.paid ? "✅ To'liq versiya ochilgan." :
-      `Bepul: har bo'limning 1-darsi (${FREE_QUESTIONS} ta savol), avtodrom va 3 ta 3D vaziyat.\nTo'liq versiya: barcha ${QUESTIONS.length} savol va imtihon rejimi.`;
+      `Bepul: avtotest biletlari, nazariy imtihon mashqi, har bo'limning 1-darsi, avtodrom va 3 ta 3D vaziyat.\nTo'liq versiya: barcha darslar, ${QUESTIONS.length} ta mavzuli mashq savoli va barcha 3D vaziyatlar.`;
     await tg(env, "sendMessage", { chat_id: m.chat.id, reply_markup: await menu(env, origin, u),
       text: `Assalomu alaykum, ${m.from.first_name || ""}! 👋\n` + ab(`🚦 Yo'l qoidasi — biz bilan osonroq!\n\n` +
         `Prava imtihoniga tayyorlaning: avtodromda mashina haydang va testlarni yeching.\n\n${status}`) });
@@ -696,8 +696,8 @@ async function route(req, env) {
         const kind = d.kind === "drive" ? "drive" : d.kind === "test" ? "test" : null;
         if (!kind) return json({ error: "kind" }, 400);
         const score = Math.max(0, Math.min(20, parseInt(d.score, 10) || 0)), time = parseInt(d.time, 10) || 0;
-        const passed = !!d.passed && (kind !== "drive" || (time >= 30 && time <= 900)) && (kind !== "test" || access);
-        const r = await s.saveResult(user.id, kind, score, passed, time, access);
+        const passed = !!d.passed && (kind === "drive" ? time >= 30 && time <= 900 : score >= 18);
+        const r = await s.saveResult(user.id, kind, score, passed, time);
         return json({ ...r, paid: access, donor: r.paid, paymode: mode, admin: isAdmin(env, user.id) });
       }
       if (url.pathname === "/api/invoice" && req.method === "POST") {
