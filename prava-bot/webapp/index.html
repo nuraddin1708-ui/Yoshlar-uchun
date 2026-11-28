@@ -956,7 +956,7 @@ const Legal = {
       <h3>5. Huquqlaringiz</h3><p>Ma'lumotlaringiz haqida so'rash, ularni tuzatish yoki o'chirishni talab qilish huquqiga egasiz. Murojaat: <span class="noalif">${contact}</span>.</p>`
     : `
       <p>Ilovadan foydalanish orqali siz quyidagi shartlarga rozilik bildirasiz. Xizmat ko'rsatuvchi: <b class="noalif">${owner}</b>. Aloqa: <span class="noalif">${contact}</span>.</p>
-      <h3>1. Xizmat</h3><p>Ilova yo'l harakati qoidalarini o'rganish va haydovchilik imtihoniga tayyorlanish uchun o'quv vositasi. Ilova rasmiy imtihon emas va imtihondan o'tishni kafolatlamaydi. Savollar va izohlar o'quv maqsadida berilgan; rasmiy manba — amaldagi Yo'l harakati qoidalari.</p>
+      <h3>1. Xizmat</h3><p>Ilova yo'l harakati qoidalarini o'rganish va haydovchilik imtihoniga tayyorlanish uchun o'quv vositasi. Ilova rasmiy imtihon emas va imtihondan o'tishni kafolatlamaydi. Savollar va izohlar o'quv maqsadida berilgan. Rasmiy talablar amaldagi Yo'l harakati qoidalarida belgilangan.</p>
       <h3>2. Bepul va pullik qism</h3><p>Ilovaning bir qismi bepul. To'liq versiya Telegram Stars orqali to'lanadi; narx to'lov oynasida ko'rsatiladi. To'lov bo'yicha savollar uchun botga /paysupport yozing.</p>
       <h3>3. Aksiyalar va taklif</h3><p>Aksiya va do'stni taklif qilish sovg'alari (vaqtinchalik Premium) e'lon qilingan shartlar asosida beriladi. Soxta akkauntlar yoki suiiste'mol aniqlansa, sovg'a bekor qilinishi mumkin.</p>
       <h3>4. Foydalanuvchi majburiyatlari</h3><p>Ilovadan qonunga zid maqsadda foydalanmaslik, uning ishiga xalal bermaslik va reytingni sun'iy oshirishga urinmaslik.</p>
@@ -1566,7 +1566,7 @@ const Admin = {
   async editQ(id, scroll) {
     const box = document.getElementById("qeBox"); if (!box || !id) return; document.getElementById("qeId").value = id;
     try { const d = await api("/api/admin/question?id=" + encodeURIComponent(id)), q = { ...d.orig, ...(d.edit || {}) };
-      box.innerHTML = `<div class="noalif"><small>${d.edit ? "⚠️ Bu savol avval tahrirlangan" : "Asl holatda"} · Mavzu: ${esc(d.orig.t || "")} · Manba: ${esc(d.orig.src || "—")}</small>
+      box.innerHTML = `<div class="noalif"><small>${d.edit ? "⚠️ Bu savol avval tahrirlangan" : "Asl holatda"} · Mavzu: ${esc(d.orig.t || "")}</small>
         <textarea id="qeQ" rows="3">${esc(q.q)}</textarea>
         <small>Javoblar (har biri yangi qatorda):</small><textarea id="qeO" rows="${q.o.length + 1}">${esc(q.o.join("\n"))}</textarea>
         <div class="arow"><span style="align-self:center">To'g'ri javob:</span><select id="qeA">${q.o.map((o, k) => `<option value="${k}" ${k === q.a ? "selected" : ""}>${k + 1}) ${esc(o.slice(0, 40))}</option>`).join("")}</select></div>

@@ -48,7 +48,7 @@ Avtodrom **IIV vazirining 2024-yil 18-yanvardagi 27-son buyrug'i** bilan tasdiql
 | Nazariy imtihon mashqi (20 ta savol, 25 daqiqa, 18 ta to'g'ri javob) | ✅ | ✅ |
 | 3D vaziyatli savollar | 3 ta vaziyat | Barcha vaziyatlar |
 
-Avtotest biletlari 2026-yil 18-oktabrdagi PDF tartibida beriladi. Manba faylidagi 903 ta rasm bog'lanishi saqlangan. PDF'da rasmi chiqmagan 24 ta savol biletlar ichida belgilangan. Tasodifiy nazariy imtihon rasmi to'liq bo'lgan va matnli savollardan tuziladi. [Complex Programmer PDF](https://complexprogrammer.uz/media/avtotest/avtotest-savollar-javoblar-uz.pdf)
+903 ta savol rasm bilan beriladi. Rasmi yetishmagan 24 ta savol biletlar ichida belgilangan. Tasodifiy nazariy imtihon to'liq rasmli va matnli savollardan tuziladi.
 
 Darslar, mavzuli mashqlar, aqlli mashq, biletlar, nazariy imtihon va Video bo'limidagi test kartalari shu bazadan foydalanadi. Avtotest savollari bepul va Premium hisoblarda ochiq.
 
