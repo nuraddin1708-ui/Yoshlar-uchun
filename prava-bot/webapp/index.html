@@ -293,6 +293,19 @@
   .tnav button { flex: none; min-width: 42px; height: 40px; border-radius: 10px; background: var(--card); color: var(--text); border: 1px solid var(--border); font-weight: 700; }
   .tnav button.ok { background: #16a34a; color: #fff; border-color: #16a34a; } .tnav button.no { background: #dc2626; color: #fff; border-color: #dc2626; }
   .tnav button.cur { outline: 2.5px solid var(--primary); outline-offset: 1px; }
+  .exam-head { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 8px; padding: 12px; }
+  .exam-head h1 { margin: 0; font-size: 18px; }
+  .exam-head small { display: block; color: var(--muted); margin-top: 4px; }
+  .exam-clock { display: inline-flex; align-items: center; gap: 6px; padding: 7px 10px; border-radius: 9px; background: var(--bg); font-weight: 800; font-variant-numeric: tabular-nums; }
+  .exam-nav { display: grid; grid-template-columns: repeat(auto-fit, minmax(44px, 1fr)); overflow: visible; gap: 7px; }
+  .exam-nav button { min-width: 0; height: 44px; }
+  .exam-nav button.answered { background: var(--primary); color: var(--ptext); }
+  .exam-question { margin-top: 16px; }
+  .opt[aria-pressed="true"] { border-color: var(--primary); background: rgba(31,94,255,.12); }
+  .opt[aria-pressed="true"] .fk { background: var(--primary); color: var(--ptext); }
+  #exam-confirm:disabled { opacity: .55; cursor: default; }
+  .exam-review summary { cursor: pointer; font-weight: 700; }
+  .exam-review .wq { margin-top: 12px; }
   .opt .fk { display: inline-grid; place-items: center; min-width: 34px; height: 26px; border-radius: 8px; background: rgba(31,94,255,.12); color: var(--primary); font-size: 12px; font-weight: 800; margin-right: 10px; flex: none; }
   .opt { display: flex; align-items: center; } .opt.ok .fk { background: var(--ok); color: #fff; } .opt.bad .fk { background: var(--bad); color: #fff; }
   .zoomable { position: relative; cursor: zoom-in; }
@@ -390,6 +403,8 @@ const app = document.getElementById("app");
 document.querySelectorAll("[data-ic]").forEach(el => el.innerHTML = ic(el.dataset.ic));
 tg && tg.disableVerticalSwipes && tg.disableVerticalSwipes();   // rulni aylantirganda ilova pastga surilib yopilmasin
 let ME = null, QS = [], TOTAL = 0;
+let PDF_QUESTIONS = [], TICKETS = [];
+const PDF_SOURCE = "https://complexprogrammer.uz/media/avtotest/avtotest-savollar-javoblar-uz.pdf";
 
 async function api(path, body) {
   const r = await fetch(path, { method: body ? "POST" : "GET", headers: { "X-Init-Data": INIT, "Content-Type": "application/json" },
@@ -400,9 +415,14 @@ async function api(path, body) {
 
 async function load() {
   if (!INIT) { app.innerHTML = `<h1><img src="logo.svg" class="logo"> Yo'l qoidasi</h1><p>Bu ilovani Telegram bot orqali oching.</p>`; return; }
-  try { ME = await api("/api/me"); const d = await api("/api/questions"); QS = d.questions; TOTAL = d.total;
-    COURSE = d.course || []; QMAP = new Map(QS.map(q => [String(q.id), q])); await Mist.load();
-    TICKETS = d.tickets || []; await Tickets.load(); await Stats.load();
+  try {
+    const publishedTickets = fetch("avtotest/questions.json").then(r => r.ok ? r.json() : []).catch(() => []);
+    const [me, d, tickets] = await Promise.all([api("/api/me"), api("/api/questions"), publishedTickets]);
+    if (tickets.length) TICKETS = tickets;
+    PDF_QUESTIONS = TICKETS.flat();
+    ME = me; QS = d.questions; TOTAL = d.total;
+    COURSE = d.course || []; QMAP = new Map([...QS, ...PDF_QUESTIONS].map(q => [String(q.id), q]));
+    await Mist.load(); await Tickets.load(); await Stats.load();
     if (location.hash === "#admin" && ME.admin) Admin.open(); else if (!ME.consent) Legal.consent(); else home(); }
   catch (e) { app.innerHTML = `<h1>Xatolik</h1><p>Ma'lumot yuklanmadi. Botni qayta oching.</p>`; }
 }
@@ -543,8 +563,8 @@ function practiceView() {
     <button class="tile" onclick="Vz.open()">${ib("clapperboard", "#dc2626")}<div><b>3D vaziyatli savollar</b><span>Kim birinchi o'tadi? Xato javobda — to'qnashuv</span></div></button>
     <button class="tile" onclick="Test.start('practice')">${ib("book-open", "#7c3aed")}<div><b>Mavzu bo'yicha test</b><span>${QS.length} ta savol${QS.length > 20 ? `, ${new Set(QS.map(q => q.t)).size} ta mavzu` : ""} — izoh va YHQ matni bilan</span></div></button>
     <button class="tile" onclick="Stats.show()">${ib("target", "#16a34a")}<div><b>Tahlil va aqlli mashq</b><span>Zaif mavzularingiz, tayyorlik foizi va ular asosida tuzilgan mashq</span></div></button>
-    <button class="tile" onclick="Tickets.show()">${ib("list-checks", "#0891b2")}<div><b>Biletlar</b><span>${TICKETS.length} ta bilet, har birida 20 ta savol — ${Object.values(Tickets.res).filter(r => r[1]).length} tasi o'tilgan</span></div></button>
-    <button class="tile" onclick="${ME.paid ? "Test.start('exam')" : "buy()"}">${ib("timer", "#ea580c")}<div><b>Imtihon ${ME.paid ? "" : ic("crown", "gold")}</b><span>Haqiqiy imtihondek: 20 ta savol, 25 daqiqa, 2 tagacha xato</span></div></button>
+    <button class="tile" onclick="Tickets.show()">${ib("list-checks", "#0891b2")}<div><b>Bepul avtotest biletlari</b><span>${TICKETS.length} ta bilet · ${PDF_QUESTIONS.length} ta savol</span></div></button>
+    <button class="tile" onclick="Test.start('exam')">${ib("timer", "#ea580c")}<div><b>Nazariy imtihon mashqi</b><span>Bepul · 20 ta savol, 25 daqiqa, kamida 18 ta to'g'ri javob</span></div></button>
     <button class="tile" onclick="Mist.show()">${ib("notebook-pen", "#e11d48")}<div><b>Xatolar daftari</b><span>${Mist.ids.length ? `${Mist.ids.length} ta savolda xato qilgansiz — ustida ishlang` : "Xato qilgan savollaringiz shu yerga yig'iladi"}</span></div></button>
     <div class="stats"><div class="stat"><b>${ME.best_test || 0}/20</b>eng yaxshi imtihon</div><div class="stat"><b>${ME.best_drive ? ME.best_drive + " s" : "—"}</b>eng tez avtodrom</div></div>
   </div>`;
@@ -583,7 +603,7 @@ function profileView() {
     ${promoCard()}
     ${ME.paymode === "optional" ? `<div class="card"><h3>${ic("heart")} Loyihani qo'llab-quvvatlash</h3><p>Barcha bo'limlar bepul. Loyiha yoqqan bo'lsa, xohishingizga ko'ra yordam bering.</p>
         <button class="btn ghost" onclick="buy()">Qo'llab-quvvatlash (${ME.price} Stars)</button></div>`
-      : ME.paid ? "" : `<div class="card"><h3>${ic("crown", "gold")} To'liq versiya</h3><p>Barcha ${total} ta dars, ${TOTAL} ta savol, imtihon rejimi va barcha 3D vaziyatlar.</p>
+      : ME.paid ? "" : `<div class="card"><h3>${ic("crown", "gold")} To'liq versiya</h3><p>Barcha ${total} ta dars, ${TOTAL} ta mavzuli mashq savoli va barcha 3D vaziyatlar.</p>
         <button class="btn" onclick="buy()">Ochish — ${ME.price} Stars</button></div>`}
     <div class="card"><h3>${ic("users")} Do'stni taklif qiling</h3><p>Do'stingiz havolangiz orqali kirsa — ikkalangizga <b>3 kunlik Premium</b>. Taklif qilganlar: <b>${ME.refs || 0}</b></p>
       <div class="arow"><button class="btn" onclick="Invite.share()">${ic("megaphone")} Ulashish</button><button class="btn ghost" onclick="Invite.copy()">Havolani nusxalash</button></div></div>
@@ -699,25 +719,22 @@ const Stats = {
 };
 
 // ================= BILETLAR =================
-let TICKETS = [];
 const Tickets = {
   res: {},
-  async load() { try { this.res = JSON.parse((await Cloud.get("tickets")) || "{}") || {}; } catch (e) { this.res = {}; } },
-  save(n, ok, pass) { const o = this.res[n]; this.res[n] = [Math.max(ok, o ? o[0] : 0), (o && o[1]) || (pass ? 1 : 0)]; Cloud.set("tickets", JSON.stringify(this.res)); },
-  open(n) { return ME.paid || n === 0; },
+  async load() { try { this.res = JSON.parse((await Cloud.get("pdfTickets")) || "{}") || {}; } catch (e) { this.res = {}; } },
+  save(n, ok, pass) { const o = this.res[n]; this.res[n] = [Math.max(ok, o ? o[0] : 0), (o && o[1]) || (pass ? 1 : 0)]; Cloud.set("pdfTickets", JSON.stringify(this.res)); },
   show() {
+    if (!TICKETS.length) return toast("Biletlar yuklanmadi. Ilovani qayta ochib ko'ring.");
     const done = Object.values(this.res).filter(r => r[1]).length;
-    app.innerHTML = `<h1>Biletlar</h1><p>Har bir bilet — haqiqiy imtihondek: 20 ta savol, 25 daqiqa, 2 tagacha xato mumkin. Barcha savollar biletlar to'plamiga kiritilgan.</p>
+    app.innerHTML = `<h1>Avtotest biletlari</h1><p>${PDF_QUESTIONS.length} ta bepul savol PDF'dagi tartibda beriladi.</p>
       <div class="card"><h3>${ic("badge-check")} O'tilgan biletlar: ${done} / ${TICKETS.length}</h3><div class="pb2"><i style="width:${done / Math.max(1, TICKETS.length) * 100}%"></i></div></div>
-      <div class="tgrid">${TICKETS.map((t, n) => { const r = this.res[n], open = this.open(n);
-        return `<button class="tk ${!open ? "lk" : r ? (r[1] ? "ok" : "no") : ""}" onclick="Tickets.tap(${n})"><b>${n + 1}</b><small>${!open ? ic("crown") : r ? `${r[0]}/20` : "bilet"}</small></button>`; }).join("")}</div>
+      <div class="tgrid">${TICKETS.map((t, n) => { const r = this.res[n];
+        return `<button class="tk ${r ? (r[1] ? "ok" : "no") : ""}" onclick="Tickets.start(${n})"><b>${n + 1}</b><small>${r ? `${r[0]}/${t.length}` : `${t.length} savol`}</small></button>`; }).join("")}</div>
+      <p>Manba <a class="noalif" href="${PDF_SOURCE}" target="_blank" rel="noopener">Complex Programmer</a></p>
       <button class="btn ghost" onclick="home()">Orqaga</button>`;
   },
-  tap(n) { if (!this.open(n)) return askYes("Bu bilet to'liq versiyada. Ochishni xohlaysizmi?").then(y => y && buy()); this.start(n); },
   start(n) {
-    const list = (TICKETS[n] || []).map(id => QMAP.get(id)).filter(Boolean); if (list.length !== 20) return toast("Bilet to'liq yuklanmadi. Qayta urinib ko'ring.");
-    Test.st = { mode: "exam", ticket: n, list, i: 0, ok: 0, err: 0, done: false, wrong: [], end: Date.now() + 25 * 60000 };
-    clearInterval(Test.timer); Test.timer = setInterval(() => Test.tick(), 1000); scrollTo(0, 0); Test.render();
+    Test.startExam(TICKETS[n] || [], n);
   },
 };
 
@@ -928,7 +945,7 @@ const Legal = {
   },
   async del() {
     if (!(await askYes("Profilingiz va barcha natijalaringiz butunlay o'chiriladi. Davom etamizmi?"))) return;
-    try { await api("/api/delete", {}); Cloud.set("wrong", ""); Cloud.set("derr", "{}"); Cloud.set("tickets", "{}"); Cloud.set("tstat", "{}");
+    try { await api("/api/delete", {}); Cloud.set("wrong", ""); Cloud.set("derr", "{}"); Cloud.set("tickets", "{}"); Cloud.set("pdfTickets", "{}"); Cloud.set("tstat", "{}");
       app.innerHTML = `<div class="res"><h1>Profil o'chirildi</h1><p>Ma'lumotlaringiz o'chirildi. Ilovani qayta ochsangiz, yangi profil yaratiladi.</p></div>`;
     } catch (e) { toast("Xato: " + e.message); }
   },
@@ -1006,7 +1023,11 @@ const Mist = {
     try { this.ids = ((await Cloud.get("wrong")) || "").split(",").filter(Boolean); } catch (e) {}
     try { this.drive = JSON.parse((await Cloud.get("derr")) || "{}") || {}; } catch (e) { this.drive = {}; }
   },
-  save() { Cloud.set("wrong", this.ids.slice(-500).join(",")); },
+  save() {
+    const stored = this.ids.slice(-500).join(",");
+    const start = stored.length > 4096 ? stored.indexOf(",", stored.length - 4096) + 1 : 0;
+    Cloud.set("wrong", stored.slice(start));
+  },
   add(id) { id = String(id); this.ids = this.ids.filter(x => x !== id); this.ids.push(id); this.save(); },
   remove(id) { id = String(id); const n = this.ids.length; this.ids = this.ids.filter(x => x !== id); if (n !== this.ids.length) this.save(); },
   addDrive(list) { list.forEach(w => { const k = w.slice(0, 120); this.drive[k] = (this.drive[k] || 0) + 1; });
@@ -1037,17 +1058,30 @@ document.getElementById("game").classList.toggle("mini", lsGet("dashMini") !== "
 const shuffle = a => a.map(x => [Math.random(), x]).sort((p, q) => p[0] - q[0]).map(x => x[1]);
 
 const esc = v => String(v).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const EXAM_QUESTIONS = 20, EXAM_PASS = 18, EXAM_TIME = 25 * 60_000;
+const testTime = seconds => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 const Test = {
   st: null, timer: null, T: [],
   // mashq: mavzu tanlanadi, har safar 20 ta savol; imtihon: barcha savollardan tasodifiy 20 ta
   start(mode, topic) {
+    if (mode === "exam") return this.startExam(shuffle(PDF_QUESTIONS.filter(q => !q.missingImage)).slice(0, EXAM_QUESTIONS));
     if (mode === "practice" && topic === undefined && QS.length > 20) return this.topics();
     const pool = topic ? QS.filter(q => q.t === topic) : QS;
-    const list = mode === "exam" ? shuffle(QS).slice(0, 20) : shuffle(pool).slice(0, 20);
-    this.st = { mode, topic, list, i: 0, ok: 0, err: 0, done: false, end: Date.now() + 25 * 60000 };
+    this.st = { mode, topic, list: shuffle(pool).slice(0, 20), i: 0, ok: 0, err: 0, done: false };
     clearInterval(this.timer);
-    if (mode === "exam") this.timer = setInterval(() => this.tick(), 1000);
     this.render();
+  },
+  startExam(list, ticket) {
+    const timed = ticket === undefined;
+    if (!list.length || (timed && list.length !== EXAM_QUESTIONS)) return toast("Savollar yuklanmadi. Qayta urinib ko'ring.");
+    const startedAt = Date.now();
+    this.st = { mode: "exam", ticket, list, i: 0, ok: 0, err: 0, done: false, ans: [], choices: [],
+      startedAt, end: timed ? startedAt + EXAM_TIME : null };
+    clearInterval(this.timer);
+    Voice.stop();
+    if (timed) this.timer = setInterval(() => this.tick(), 1000);
+    this.render();
+    scrollTo(0, 0);
   },
   topics() {
     const m = new Map(); QS.forEach(q => m.set(q.t, (m.get(q.t) || 0) + 1));
@@ -1061,51 +1095,95 @@ const Test = {
   again() { const s = this.st; if (s.mode === "smart") return Stats.smart(); if (s.mode === "mistakes") return Mist.practice();
     this.start(s.mode, s.mode === "practice" ? (s.topic || "") : undefined); },
   tick() {
-    const left = Math.max(0, this.st.end - Date.now()), el = document.getElementById("time");
-    if (el) el.textContent = `${Math.floor(left / 60000)}:${String(Math.floor(left / 1000) % 60).padStart(2, "0")}`;
-    if (left === 0) this.finish("Vaqt tugadi");
+    const s = this.st;
+    if (s?.mode !== "exam" || s.done || s.end === null) return;
+    const left = Math.max(0, s.end - Date.now()), el = document.getElementById("time");
+    if (el) el.textContent = testTime(Math.ceil(left / 1000));
+    if (left > 0) return false;
+    this.finish("Vaqt tugadi");
+    return true;
   },
   render(noRead) {
     const s = this.st, q = s.list[s.i]; s.ans ||= [];
-    const done = s.ans[s.i] !== undefined, k0 = s.ans[s.i], allDone = s.list.every((_, j) => s.ans[j] !== undefined), saved = Mist.ids.includes(String(q.id));
+    const exam = s.mode === "exam", done = s.ans[s.i] !== undefined, k0 = s.ans[s.i];
+    const saved = Mist.ids.includes(String(q.id));
     const title = s.mode === "lesson" ? `${ic("book-open")} ${esc(s.title)}` : s.mode === "mistakes" ? `${ic("notebook-pen")} Xatolar ustida ishlash` : s.mode === "smart" ? `${ic("sparkles")} Aqlli mashq`
-      : s.ticket !== undefined ? `${ic("list-checks")} ${s.ticket + 1}-bilet` : s.mode === "exam" ? `${ic("timer")} Imtihon` : `${ic("book-open")} Mashq`;
+      : `${ic("book-open")} Mashq`;
+    const question = q.page ? `<span class="noalif">${esc(q.q)}</span>` : esc(q.q);
+    const heading = exam ? `<h2 class="exam-question">${question}</h2>`
+      : `<h2>${question} <button class="listen" onclick="Test.read()" title="Tinglash">${ic("volume-2")}</button></h2>`;
     app.innerHTML = `
-      <div class="tbar"><button class="tb ${saved ? "on" : ""}" onclick="Test.mark(this)" title="Saqlash">${ic("book-marked")}</button><button class="tb" onclick="Test.share()" title="Ulashish">${ic("share-2")}</button>
-        <div class="tmid">${s.mode === "exam" ? `${ic("alarm-clock")} <b id="time"></b>` : `${ic("circle-check", "okc")} ${s.ok} · ${ic("circle-x", "badc")} ${s.err}`}</div>
-        <button class="tb" onclick="Report.open()" title="Xato haqida xabar">${ic("flag")}</button>${vbtn().replace('class="vbtn"', 'class="vbtn tb"')}</div>
-      <div class="tnav" id="tnav">${s.list.map((_, j) => { const a = s.ans[j]; return `<button class="${a === undefined ? "" : a === s.list[j].a ? "ok" : "no"} ${j === s.i ? "cur" : ""}" onclick="Test.go(${j})">${j + 1}</button>`; }).join("")}</div>
-      <p style="margin:6px 0 0;font-weight:700;font-size:14px">${title}${s.mode === "exam" ? ` · ${ic("circle-x", "badc")} ${s.err}/2` : ""}</p>
+      ${exam ? `<header class="card exam-head"><div><h1>${s.ticket === undefined ? "Nazariy imtihon mashqi" : `${s.ticket + 1}-bilet`}</h1><small>${s.ok + s.err}/${s.list.length} javob tasdiqlandi</small></div>
+        ${s.end === null ? "" : `<span class="exam-clock" aria-label="Qolgan vaqt">${ic("alarm-clock")} <time id="time"></time></span>`}</header>`
+        : `<div class="tbar"><button class="tb ${saved ? "on" : ""}" onclick="Test.mark(this)" title="Saqlash">${ic("book-marked")}</button><button class="tb" onclick="Test.share()" title="Ulashish">${ic("share-2")}</button>
+        <div class="tmid">${ic("circle-check", "okc")} ${s.ok} · ${ic("circle-x", "badc")} ${s.err}</div>
+        <button class="tb" onclick="Report.open()" title="Xato haqida xabar">${ic("flag")}</button>${vbtn().replace('class="vbtn"', 'class="vbtn tb"')}</div>`}
+      <nav class="tnav${exam ? " exam-nav" : ""}" id="tnav" aria-label="Savollar">${s.list.map((item, j) => {
+        const a = s.ans[j], answered = a !== undefined;
+        const status = answered ? (exam ? "answered" : a === item.a ? "ok" : "no") : "";
+        const number = s.ticket === undefined ? j + 1 : item.number;
+        return `<button class="${status}${j === s.i ? " cur" : ""}" ${j === s.i ? 'aria-current="step"' : ""} aria-label="${number}-savol${answered ? ", javob berilgan" : ""}" onclick="Test.go(${j})">${number}</button>`;
+      }).join("")}</nav>
+      ${exam ? "" : `<p style="margin:6px 0 0;font-weight:700;font-size:14px">${title}</p>`}
+      ${exam ? heading : ""}
       ${q.s ? `<div class="sign zoomable" onclick="Test.zoom(this)">${SIGN[q.s] || ""}</div>` : ""}
-      ${q.img ? `<div class="qpic noalif zoomable" onclick="Test.zoom(this)"><img class="pic" src="${q.img}" alt="" loading="lazy"><span class="zbtn">${ic("search")}</span></div>` : q.pic && window.PIC ? `<div class="qpic noalif zoomable" onclick="Test.zoom(this)">${PIC(q.pic)}<span class="zbtn">${ic("search")}</span></div>` : ""}
+      ${q.img ? `<div class="qpic noalif zoomable" onclick="Test.zoom(this)"><img class="pic" src="${q.img}" alt="Savol rasmi" loading="lazy"><span class="zbtn">${ic("search")}</span></div>` : q.pic && window.PIC ? `<div class="qpic noalif zoomable" onclick="Test.zoom(this)">${PIC(q.pic)}<span class="zbtn">${ic("search")}</span></div>` : ""}
+      ${q.missingImage ? "<p>Bu savol rasmi manba PDF'ida yo'q.</p>" : ""}
       ${q.im && window.ROADSIGN ? `<div class="qimg noalif zoomable" onclick="Test.zoom(this)">${q.im.map(k => (k[0] === "S" ? ROADSIGN : ROADMARK)(k.slice(2)) || "").join("")}<span class="zbtn">${ic("search")}</span></div>` : ""}
       ${s.topic ? `<p style="margin:0">${esc(s.topic)}</p>` : ""}
-      <h2>${esc(q.q)} <button class="listen" onclick="Test.read()" title="Tinglash">${ic("volume-2")}</button></h2>
+      ${exam ? "" : heading}
       ${q.o.map((t, k) => { const c = q.oi && window.ROADSIGN && (t.match(/[1-7]\.\d{1,2}(\.\d{1,2})?/) || [])[0];
-        const cls = done ? (k === q.a ? " ok" : k === k0 ? " bad" : "") : "";
-        return `<button class="opt${c ? " withimg" : ""}${cls}" ${done ? "disabled" : ""} onclick="Test.answer(${k})"><span class="fk">F${k + 1}</span>${c ? `<span class="oimg noalif">${ROADSIGN(c) || ""}</span>` : ""}<span>${esc(t)}</span></button>`; }).join("")}
-      <div id="after">${done ? (s.mode !== "exam" ? `<div class="explain">${ic("lightbulb", "gold")} ${esc(q.e)}${window.RULE_ANIM ? (a => a ? `<div class="anim">${a}</div>` : "")(RULE_ANIM(q.src, q.t)) : ""}${q.iq ? `<div class="quote">${ic("scroll-text")} YHQ: «${esc(q.iq)}»</div>` : ""}${q.src ? `<small>${ic("book-marked")} Manba: YHQ, ${esc(q.src)}</small>` : ""}</div>` : "")
-        + `<button class="btn" onclick="Test.next()">${allDone ? "Natija" : "Keyingisi →"}</button>` : ""}</div>
+        const cls = !exam && done ? (k === q.a ? " ok" : k === k0 ? " bad" : "") : "";
+        const pressed = exam ? `aria-pressed="${k === (done ? k0 : s.choices[s.i])}"` : "";
+        const label = s.ticket === undefined ? `F${k + 1}` : String.fromCharCode(65 + k);
+        return `<button class="opt${c ? " withimg" : ""}${cls}" ${pressed} ${done ? "disabled" : ""} onclick="Test.answer(${k})"><span class="fk">${label}</span>${c ? `<span class="oimg noalif">${ROADSIGN(c) || ""}</span>` : ""}<span${q.page ? ' class="noalif"' : ""}>${esc(t)}</span></button>`; }).join("")}
+      <div id="after">${exam ? (done ? `<button class="btn" onclick="Test.next()">Keyingi javobsiz savol</button>`
+        : `<button class="btn" id="exam-confirm" ${s.choices[s.i] === undefined ? "disabled" : ""} onclick="Test.confirm()">Javobni tasdiqlash</button>`)
+        : done ? `${q.page ? `<div class="explain">Manba <a class="noalif" href="${PDF_SOURCE}#page=${q.page}" target="_blank" rel="noopener">Complex Programmer</a></div>`
+          : `<div class="explain">${ic("lightbulb", "gold")} ${esc(q.e)}${window.RULE_ANIM ? (a => a ? `<div class="anim">${a}</div>` : "")(RULE_ANIM(q.src, q.t)) : ""}${q.iq ? `<div class="quote">${ic("scroll-text")} YHQ: «${esc(q.iq)}»</div>` : ""}${q.src ? `<small>${ic("book-marked")} Manba: YHQ, ${esc(q.src)}</small>` : ""}</div>`}
+          <button class="btn" onclick="Test.next()">${s.list.every((_, j) => s.ans[j] !== undefined) ? "Natija" : "Keyingisi →"}</button>` : ""}</div>
       <button class="btn ghost" onclick="Test.quit()">Chiqish</button>`;
     const cur = document.querySelector("#tnav .cur"); cur && cur.scrollIntoView({ inline: "center", block: "nearest" });
-    if (s.mode === "exam") this.tick();
-    if (!noRead && !done) this.read();
+    if (exam) this.tick();
+    else if (!noRead && !done) this.read();
   },
   read() { const q = this.st.list[this.st.i]; Voice.say(`${q.q}. ` + q.o.map((t, k) => `${k + 1}: ${t}.`).join(" ")); },
-  go(j) { this.st.i = j; this.render(); scrollTo(0, 0); },
+  go(j) {
+    if (this.st.done) return;
+    this.st.i = j; this.render(); scrollTo(0, 0);
+  },
   answer(k) {
     const s = this.st, q = s.list[s.i]; s.ans ||= [];
-    if (s.ans[s.i] !== undefined || s.done) return; s.ans[s.i] = k;
-    Stats.add(q, k === q.a);
-    if (k === q.a) { s.ok++; Mist.remove(q.id); } else { s.err++; Mist.add(q.id); (s.wrong ||= []).push(q); }
-    Voice.say(k === q.a ? (s.mode === "exam" ? "To'g'ri." : `To'g'ri! ${q.e || ""}`) : (s.mode === "exam" ? "Noto'g'ri." : `Noto'g'ri. To'g'ri javob: ${q.o[q.a]}. ${q.e || ""}`));
+    if (s.done || s.ans[s.i] !== undefined || !Number.isInteger(k) || k < 0 || k >= q.o.length) return;
+    if (s.mode === "exam") {
+      if (this.tick()) return;
+      s.choices[s.i] = k;
+      app.querySelectorAll('.opt[aria-pressed]').forEach((button, i) => button.setAttribute("aria-pressed", String(i === k)));
+      document.getElementById("exam-confirm").disabled = false;
+      return;
+    }
+    this.recordAnswer(k);
+    Voice.say(k === q.a ? `To'g'ri! ${q.e || ""}` : `Noto'g'ri. To'g'ri javob: ${q.o[q.a]}. ${q.e || ""}`);
     tg && tg.HapticFeedback && tg.HapticFeedback.notificationOccurred(k === q.a ? "success" : "error");
     this.render(true);
-    if (s.mode === "exam" && s.err > 2) return setTimeout(() => this.finish("2 tadan ko'p xato"), 800);
+  },
+  confirm() {
+    const s = this.st;
+    if (s?.mode !== "exam" || s.done || this.tick() || s.ans[s.i] !== undefined) return;
+    const k = s.choices[s.i];
+    if (k === undefined) return;
+    this.recordAnswer(k);
+    this.next();
+  },
+  recordAnswer(k) {
+    const s = this.st, q = s.list[s.i];
+    s.ans[s.i] = k;
+    Stats.add(q, k === q.a);
+    if (k === q.a) { s.ok++; Mist.remove(q.id); } else { s.err++; Mist.add(q.id); (s.wrong ||= []).push(q); }
   },
   next() {
     const s = this.st, n = s.list.length;
-    for (let d = 1; d <= n; d++) { const j = (s.i + d) % n; if (s.ans[j] === undefined) { s.i = j; this.render(); scrollTo(0, 0); return; } }
+    for (let d = 1; d <= n; d++) { const j = (s.i + d) % n; if (s.ans[j] === undefined) return this.go(j); }
     this.finish();
   },
   mark(b) { const id = String(this.st.list[this.st.i].id); if (Mist.ids.includes(id)) { Mist.remove(id); b.classList.remove("on"); toast("Saqlanganlardan olib tashlandi"); } else { Mist.add(id); b.classList.add("on"); toast("Xatolar daftariga saqlandi"); } },
@@ -1127,22 +1205,53 @@ const Test = {
   async finish(reason) {
     const s = this.st; if (s.done) return; s.done = true; clearInterval(this.timer);
     Voice.stop(); if (s.mode === "lesson") return Learn.finish(s);
-    const exam = s.mode === "exam", pass = exam && !reason && s.list.length === 20 && s.ok >= 18 && s.ok + s.err === 20;
-    if (exam) { try { ME = { ...ME, ...(await api("/api/result", { kind: "test", score: s.ok, passed: pass })) }; } catch (e) {} }
+    const exam = s.mode === "exam", ticket = s.ticket !== undefined;
+    const pass = exam && s.ok >= Math.ceil(s.list.length * EXAM_PASS / EXAM_QUESTIONS);
+    const elapsed = exam ? Math.floor((Math.min(s.end ?? Infinity, Date.now()) - s.startedAt) / 1000) : 0;
+    if (exam) document.querySelector(".zoomov")?.remove();
     if (s.ticket !== undefined) Tickets.save(s.ticket, s.ok, pass);
     app.innerHTML = `
       <div class="res" style="padding-top:8px"><div class="em">${exam ? (pass ? ib("award", "#16a34a", "xl") : ib("rotate-ccw", "#dc2626", "xl")) : ib("circle-check", "#2563eb", "xl")}</div>
-      <h1>${s.ticket !== undefined ? `${s.ticket + 1}-bilet: ` : ""}${exam ? (pass ? "Imtihondan o'tdingiz!" : "O'ta olmadingiz") : "Mashq tugadi"}</h1></div>
+      <h1>${ticket ? `${s.ticket + 1}-bilet yakunlandi` : exam ? (pass ? "Imtihondan o'tdingiz!" : "O'ta olmadingiz") : "Mashq tugadi"}</h1></div>
       ${reason ? `<p>Sabab: ${reason}</p>` : ""}
       <div class="big">${s.ok} / ${s.list.length}</div>
-      <div class="stats"><div class="stat"><b>${s.ok}</b>to'g'ri</div><div class="stat"><b>${s.err}</b>xato</div></div>
-      ${(s.wrong || []).length ? `<div class="card"><h3>${ic("circle-x", "badc")} Xato javoblar</h3>${s.wrong.map(q => `<div class="wq"><b>${esc(q.q)}</b><br><span class="okc">${ic("check")} ${esc(q.o[q.a])}</span>${q.e ? `<br><small>${esc(q.e)}</small>` : ""}</div>`).join("")}</div>` : ""}
+      <div class="stats"><div class="stat"><b>${s.ok}</b>to'g'ri</div><div class="stat"><b>${s.err}</b>xato</div>
+        ${exam ? `<div class="stat"><b>${s.list.length - s.ok - s.err}</b>javobsiz</div><div class="stat"><b>${testTime(Math.max(0, elapsed))}</b>sarflangan vaqt</div>` : ""}</div>
+      ${exam ? this.examReview(s) : (s.wrong || []).length ? `<div class="card"><h3>${ic("circle-x", "badc")} Xato javoblar</h3>${s.wrong.map(q => `<div class="wq"><b>${esc(q.q)}</b><br><span class="okc">${ic("check")} ${esc(q.o[q.a])}</span>${q.e ? `<br><small>${esc(q.e)}</small>` : ""}</div>`).join("")}</div>` : ""}
       ${s.ticket !== undefined ? `<button class="btn" onclick="Tickets.start(${s.ticket})">Biletni qaytadan</button>
-        ${TICKETS[s.ticket + 1] ? `<button class="btn ghost" onclick="Tickets.tap(${s.ticket + 1})">Keyingi bilet →</button>` : ""}
+        ${TICKETS[s.ticket + 1] ? `<button class="btn ghost" onclick="Tickets.start(${s.ticket + 1})">Keyingi bilet →</button>` : ""}
         <button class="btn ghost" onclick="Tickets.show()">Biletlar ro'yxati</button>`
       : `<button class="btn" onclick="Test.again()">Qaytadan</button><button class="btn ghost" onclick="home()">Bosh sahifa</button>`}`;
+    if (exam && !ticket) {
+      try {
+        const result = await api("/api/result", { kind: "test", score: s.ok, passed: pass });
+        ME = { ...ME, ...result };
+      } catch (e) {}
+    }
+  },
+  examReview(s) {
+    return `<details class="card exam-review"><summary>Javoblarni ko'rish</summary>
+      ${s.list.map((q, i) => {
+        const k = s.ans[i], correct = k === q.a;
+        const status = k === undefined ? "Javobsiz" : correct ? "To'g'ri" : "Xato";
+        const number = s.ticket === undefined ? i + 1 : q.number;
+        return `<div class="wq"><b>${number}. <span class="noalif">${esc(q.q)}</span></b>
+          <p>${status}${k !== undefined ? ` · <span class="noalif">${esc(q.o[k])}</span>` : ""}</p>
+          ${correct ? "" : `<span class="okc">To'g'ri javob: <span class="noalif">${esc(q.o[q.a])}</span></span>${q.e ? `<p>${esc(q.e)}</p>` : ""}`}</div>`;
+      }).join("")}</details>`;
   },
 };
+
+addEventListener("keydown", e => {
+  const s = Test.st;
+  if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || !/^F[1-5]$/.test(e.key)
+    || s?.mode !== "exam" || s.done || !app.querySelector(".exam-head")) return;
+  e.preventDefault();
+  const k = Number(e.key.slice(1)) - 1;
+  if (e.repeat || !document.getElementById("exam-confirm") || k >= s.list[s.i].o.length) return;
+  if (s.choices[s.i] === k) Test.confirm();
+  else Test.answer(k);
+});
 
 // ================= AVTODROM (3D — avtodrom3d.js) =================
 window.setMe = x => { ME = { ...ME, ...x }; };
