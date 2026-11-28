@@ -2,17 +2,13 @@
 // Bir joyda: Telegram bot (webhook), Mini App API, admin panel API va foydalanuvchilar bazasi (Durable Object, SQLite).
 // Mini App fayllarini (../webapp) Cloudflare o'zi beradi — wrangler.toml dagi [assets].
 import { DurableObject } from "cloudflare:workers";
-import QUESTIONS from "../../questions.json";
+import AVTOTEST from "../../webapp/avtotest/questions.json";
 import { buildCourse, PASS } from "./course.js";
-import { buildTickets } from "./tickets.js";
 
-// Darslar yo'li; bepul qism — har bo'limning 1-darsi
-const COURSE = buildCourse(QUESTIONS);
+const QUESTIONS = AVTOTEST.flat();
+const COURSE = buildCourse(QUESTIONS, { keyPrefix: "avtotest-", allFree: true });
 const LESSONS = new Map(COURSE.flatMap(u => u.lessons.map((l, i) => [l.key, { ...l, unit: u.id, idx: i }])));
-const TICKETS = buildTickets(QUESTIONS);
-const FREE_IDS = new Set([...COURSE.flatMap(u => u.lessons.filter(l => l.free).flatMap(l => l.ids)), ...TICKETS[0]]);
-const FREE_LIST = QUESTIONS.filter(q => FREE_IDS.has(String(q.id)));
-const FREE_QUESTIONS = FREE_LIST.length;
+const TICKETS = AVTOTEST.map(ticket => ticket.map(q => q.id));
 const DAY_XP_CAP = 2000;              // bir kunda eng ko'p XP (reytingni sun'iy oshirishdan himoya)
 const dayNo = () => Math.floor((Date.now() / 1000 + 5 * 3600) / 86400);   // Toshkent vaqti bo'yicha kun
 const weekNo = d => Math.floor((d + 3) / 7);                               // dushanbadan boshlanadigan hafta
@@ -203,7 +199,10 @@ export class Store extends DurableObject {
   game(id) {
     const d = dayNo(), u = this.sql.exec("SELECT xp, week, week_xp, streak, last_day FROM users WHERE id = ?", id).toArray()[0] || {};
     const streak = u.last_day >= d - 1 ? u.streak || 0 : 0;          // kecha ham o'qimagan bo'lsa — zanjir uzilgan
-    const prog = {}; for (const r of this.sql.exec("SELECT key, best, total, passed FROM progress WHERE user_id = ?", id)) prog[r.key] = [r.best, r.total, r.passed];
+    const prog = {};
+    for (const r of this.sql.exec("SELECT key, best, total, passed FROM progress WHERE user_id = ?", id)) {
+      if (LESSONS.has(r.key)) prog[r.key] = [r.best, r.total, r.passed];
+    }
     return { xp: u.xp || 0, week_xp: u.week === weekNo(d) ? u.week_xp : 0, streak, today: u.last_day === d, progress: prog };
   }
   saveLesson(id, key, correct, total) {
@@ -402,7 +401,7 @@ const invoice = async (env, uid) => (await payMode(env)) === "optional" ? {
   payload: `full:${uid}`, currency: "XTR", prices: [{ label: ab("Qo'llab-quvvatlash"), amount: await price(env) }],
 } : {
   title: ab("Yo'l qoidasi — to'liq versiya"),
-  description: ab(`Barcha darslar, ${QUESTIONS.length} ta mavzuli mashq savoli va barcha 3D vaziyatlar.`),
+  description: ab("Barcha 3D vaziyatlar, jumladan Video bo'limidagi 3D mashqlar."),
   payload: `full:${uid}`, currency: "XTR", prices: [{ label: ab("To'liq versiya"), amount: await price(env) }],
 };
 async function menu(env, origin, u) {
@@ -476,7 +475,7 @@ async function onUpdate(env, origin, up) {
     }
     const u = await store(env).getUser(m.from.id, m.from.first_name || "", m.from.username || "");
     const status = (await payMode(env)) === "optional" ? "✅ Barcha bo'limlar bepul ochiq." : u.paid ? "✅ To'liq versiya ochilgan." :
-      `Bepul: avtotest biletlari, nazariy imtihon mashqi, har bo'limning 1-darsi, avtodrom va 3 ta 3D vaziyat.\nTo'liq versiya: barcha darslar, ${QUESTIONS.length} ta mavzuli mashq savoli va barcha 3D vaziyatlar.`;
+      `Bepul: ${QUESTIONS.length} ta avtotest savoli, darslar, biletlar, nazariy imtihon mashqi, avtodrom va 3 ta 3D vaziyat.\nTo'liq versiya: barcha 3D vaziyatlar.`;
     await tg(env, "sendMessage", { chat_id: m.chat.id, reply_markup: await menu(env, origin, u),
       text: `Assalomu alaykum, ${m.from.first_name || ""}! 👋\n` + ab(`🚦 Yo'l qoidasi — biz bilan osonroq!\n\n` +
         `Prava imtihoniga tayyorlaning: avtodromda mashina haydang va testlarni yeching.\n\n${status}`) });
@@ -659,7 +658,7 @@ async function route(req, env) {
         return json(await tryPromo(env, user.id));
       }
       if (url.pathname === "/api/questions")
-        return json({ paid: access, total: QUESTIONS.length, free: FREE_QUESTIONS, questions: await withEdits(env, access ? QUESTIONS : FREE_LIST), course: COURSE, tickets: TICKETS });
+        return json({ paid: access, total: QUESTIONS.length, free: QUESTIONS.length, questions: await withEdits(env, QUESTIONS), course: COURSE, tickets: TICKETS });
       if (url.pathname === "/api/prefs" && req.method === "POST") {
         const d = await req.json().catch(() => ({})), p = {};
         if ("remind" in d) p.remind = !!d.remind;

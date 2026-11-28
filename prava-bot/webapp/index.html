@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <link rel="icon" href="logo.svg" type="image/svg+xml">
 <title>Yo'l qoidasi | Biz bilan osonroq</title>
-<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="preconnect" href="https://telegram.org">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
 <style>
   :root {
     --bg: var(--tg-theme-bg-color, #f4f6fb); --card: var(--tg-theme-secondary-bg-color, #ffffff);
@@ -16,6 +17,11 @@
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   body { margin: 0; background: var(--bg); color: var(--text); font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
   .wrap { max-width: 560px; margin: 0 auto; padding: 14px; }
+  .app-loading { min-height: 65vh; display: grid; place-content: center; justify-items: center; gap: 12px; color: var(--text); font-weight: 700; text-align: center; }
+  .app-loading.overlay { position: fixed; inset: 0; z-index: 12; background: var(--bg); }
+  .loader-ring { width: 30px; height: 30px; border: 3px solid var(--border); border-top-color: var(--primary); border-right-color: var(--primary); border-radius: 50%; animation: loading-spin .7s linear infinite; }
+  @keyframes loading-spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .loader-ring { animation: none; } }
   h1 { font-size: 24px; margin: 6px 0; } h2 { font-size: 18px; line-height: 1.35; margin: 10px 0 14px; }
   .slogan { margin: -4px 0 10px; color: var(--hint, #8a94a6); font-weight: 600; letter-spacing: .3px; }
   p { color: var(--muted); line-height: 1.5; margin: 6px 0; }
@@ -310,6 +316,12 @@
   .opt { display: flex; align-items: center; } .opt.ok .fk { background: var(--ok); color: #fff; } .opt.bad .fk { background: var(--bad); color: #fff; }
   .zoomable { position: relative; cursor: zoom-in; }
   .qpic { margin: 8px 0 4px; border-radius: 14px; overflow: hidden; box-shadow: var(--shadow); } .qpic .pic { display: block; width: 100%; height: auto; }
+  .qpic .picture-spinner { display: none; position: absolute; inset: 0; place-items: center; pointer-events: none; }
+  .qpic.pending { background: var(--card); cursor: default; }
+  .qpic.pending .pic { visibility: hidden; }
+  .qpic.pending .picture-spinner { display: grid; }
+  .qpic.pending .zbtn { display: none; }
+  .fanim .pic { display: block; width: 100%; height: auto; max-height: 100%; object-fit: contain; }
   .zoomov .pic { width: min(96vw, 900px) !important; max-height: 80vh; }
   .qimg .zbtn svg, .sign .zbtn svg { width: 18px !important; height: 18px !important; filter: none !important; } .zbtn { position: absolute; right: 4px; bottom: 4px; width: 34px; height: 34px; border-radius: 50%; background: rgba(0,0,0,.55); color: #fff; display: grid; place-items: center; }
   .zoomov { position: fixed; inset: 0; z-index: 20; background: rgba(0,0,0,.88); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 16px; }
@@ -333,7 +345,7 @@
 </style>
 </head>
 <body>
-<div class="wrap" id="app"></div>
+<div class="wrap" id="app"><div class="app-loading" role="status"><span class="loader-ring" aria-hidden="true"></span>Yuklanmoqda…</div></div>
 <nav id="nav"><div class="in"></div></nav>
 <div id="feed"></div>
 
@@ -390,6 +402,7 @@
     <text x="100" y="117" fill="#999" font-size="12" font-weight="700" text-anchor="middle">YQ</text></svg></div>
 </div>
 
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script src="ikonkalar.js"></script>
 <script src="belgilar.js"></script>
 <script src="rasmli.js"></script>
@@ -400,10 +413,10 @@ if (tg) { tg.ready(); tg.expand(); }
 const DEV = new URLSearchParams(location.search).has("dev");
 const INIT = DEV ? "dev" : (tg && tg.initData) || "";
 const app = document.getElementById("app");
+const loadingView = app.firstElementChild.cloneNode(true);
 document.querySelectorAll("[data-ic]").forEach(el => el.innerHTML = ic(el.dataset.ic));
 tg && tg.disableVerticalSwipes && tg.disableVerticalSwipes();   // rulni aylantirganda ilova pastga surilib yopilmasin
-let ME = null, QS = [], TOTAL = 0;
-let PDF_QUESTIONS = [], TICKETS = [], PRACTICE_QUESTIONS = [];
+let ME = null, QS = [], TICKETS = [];
 const PDF_SOURCE = "https://complexprogrammer.uz/media/avtotest/avtotest-savollar-javoblar-uz.pdf";
 
 async function api(path, body) {
@@ -415,17 +428,15 @@ async function api(path, body) {
 
 async function load() {
   if (!INIT) { app.innerHTML = `<h1><img src="logo.svg" class="logo"> Yo'l qoidasi</h1><p>Bu ilovani Telegram bot orqali oching.</p>`; return; }
+  app.replaceChildren(loadingView.cloneNode(true));
   try {
-    const publishedTickets = fetch("avtotest/questions.json").then(r => r.ok ? r.json() : []).catch(() => []);
-    const [me, d, tickets] = await Promise.all([api("/api/me"), api("/api/questions"), publishedTickets]);
-    if (tickets.length) TICKETS = tickets;
-    PDF_QUESTIONS = TICKETS.flat();
-    ME = me; QS = d.questions; TOTAL = d.total;
-    PRACTICE_QUESTIONS = [...PDF_QUESTIONS, ...QS];
-    COURSE = d.course || []; QMAP = new Map(PRACTICE_QUESTIONS.map(q => [String(q.id), q]));
-    await Mist.load(); await Tickets.load(); await Stats.load();
+    const [me, d] = await Promise.all([api("/api/me"), api("/api/questions")]);
+    ME = me; QS = d.questions;
+    COURSE = d.course || []; QMAP = new Map(QS.map(q => [String(q.id), q]));
+    TICKETS = (d.tickets || []).map(ids => ids.map(id => QMAP.get(String(id))).filter(Boolean));
+    await Promise.all([Mist.load(), Tickets.load(), Stats.load()]);
     if (location.hash === "#admin" && ME.admin) Admin.open(); else if (!ME.consent) Legal.consent(); else home(); }
-  catch (e) { app.innerHTML = `<h1>Xatolik</h1><p>Ma'lumot yuklanmadi. Botni qayta oching.</p>`; }
+  catch (e) { app.innerHTML = `<h1>Yuklashda xatolik</h1><p>Ma'lumotni yuklab bo'lmadi.</p><button class="btn" onclick="load()">Qayta urinish</button>`; }
 }
 
 // ================= ASOSIY EKRANLAR: pastki menyu (Darslar · Mashq · Reyting · Profil) =================
@@ -505,14 +516,12 @@ const Learn = {
       ${Stats.card()}
       ${Plan.card()}
       ${shown ? `<div class="card how"><button class="x" onclick="lsSet('howSeen',1);this.parentElement.remove()">✕</button><h3>${ic("info")} Qanday o'qiladi?</h3><ol>
-        <li>Darsni bosing — 10 ta savol, har biriga izoh va qoida matni.</li>
+        <li>Darsni bosing va avtotest savollariga javob bering.</li>
         <li>80% to'g'ri javob bersangiz — keyingi dars ochiladi.</li>
         <li>Har bir to'g'ri javob — ${ic("zap")} XP. Har kuni o'qing — ${ic("flame")} zanjir o'sadi.</li>
         <li>Haftaning eng faollari — ${ic("trophy")} Reytingda.</li></ol></div>` : ""}
       ${promoCard()}
       ${units}
-      ${!ME.paid ? `<div class="card" style="text-align:center">${ib("crown", "#f59e0b", "lg")}<h3 style="margin-top:8px">Barcha ${COURSE.reduce((a, u) => a + u.lessons.length, 0)} ta dars</h3>
-        <p>Har bo'limning 1-darsi bepul. Qolganlari — to'liq versiyada.</p><button class="btn" onclick="buy()">To'liq versiyani ochish</button></div>` : ""}
       <p style="text-align:center;font-size:13px;margin:16px 0 4px">Har bir darsda 80% natija — keyingi bosqichga yo'l</p></div>`;
     if (first) setTimeout(() => { const n = document.getElementById("n-" + first); n && n.scrollIntoView({ block: "center" }); }, 50);
   },
@@ -561,10 +570,10 @@ function practiceView() {
   app.innerHTML = `<div class="tabview">${topbar()}
     <h1>Mashq</h1><p>O'zingiz tanlang: haydash, vaziyatlar yoki testlar.</p>
     <button class="tile" onclick="carSelect()">${ib("car", "#2563eb")}<div><b>3D avtodrom</b><span>"B" toifaning 12 ta rasmiy mashqi — rul, pedallar, uzatma</span></div></button>
-    <button class="tile" onclick="Vz.open()">${ib("clapperboard", "#dc2626")}<div><b>3D vaziyatli savollar</b><span>Kim birinchi o'tadi? Xato javobda — to'qnashuv</span></div></button>
-    <button class="tile" onclick="Test.start('practice')">${ib("book-open", "#7c3aed")}<div><b>Mavzu bo'yicha test</b><span>${PRACTICE_QUESTIONS.length} ta savol · ${new Set(PRACTICE_QUESTIONS.map(q => q.t)).size} ta mavzu</span></div></button>
+    <button class="tile" onclick="openSituations()">${ib("clapperboard", "#dc2626")}<div><b>3D vaziyatli savollar</b><span>Kim birinchi o'tadi? Xato javobda — to'qnashuv</span></div></button>
+    <button class="tile" onclick="Test.start('practice')">${ib("book-open", "#7c3aed")}<div><b>Mavzu bo'yicha test</b><span>${QS.length} ta savol · ${new Set(QS.map(q => q.t)).size} ta mavzu</span></div></button>
     <button class="tile" onclick="Stats.show()">${ib("target", "#16a34a")}<div><b>Tahlil va aqlli mashq</b><span>Zaif mavzularingiz, tayyorlik foizi va ular asosida tuzilgan mashq</span></div></button>
-    <button class="tile" onclick="Tickets.show()">${ib("list-checks", "#0891b2")}<div><b>Bepul avtotest biletlari</b><span>${TICKETS.length} ta bilet · ${PDF_QUESTIONS.length} ta savol</span></div></button>
+    <button class="tile" onclick="Tickets.show()">${ib("list-checks", "#0891b2")}<div><b>Bepul avtotest biletlari</b><span>${TICKETS.length} ta bilet · ${QS.length} ta savol</span></div></button>
     <button class="tile" onclick="Test.start('exam')">${ib("timer", "#ea580c")}<div><b>Nazariy imtihon mashqi</b><span>Bepul · 20 ta savol, 25 daqiqa, kamida 18 ta to'g'ri javob</span></div></button>
     <button class="tile" onclick="Mist.show()">${ib("notebook-pen", "#e11d48")}<div><b>Xatolar daftari</b><span>${Mist.ids.length ? `${Mist.ids.length} ta savolda xato qilgansiz — ustida ishlang` : "Xato qilgan savollaringiz shu yerga yig'iladi"}</span></div></button>
     <div class="stats"><div class="stat"><b>${ME.best_test || 0}/20</b>eng yaxshi imtihon</div><div class="stat"><b>${ME.best_drive ? ME.best_drive + " s" : "—"}</b>eng tez avtodrom</div></div>
@@ -604,7 +613,7 @@ function profileView() {
     ${promoCard()}
     ${ME.paymode === "optional" ? `<div class="card"><h3>${ic("heart")} Loyihani qo'llab-quvvatlash</h3><p>Barcha bo'limlar bepul. Loyiha yoqqan bo'lsa, xohishingizga ko'ra yordam bering.</p>
         <button class="btn ghost" onclick="buy()">Qo'llab-quvvatlash (${ME.price} Stars)</button></div>`
-      : ME.paid ? "" : `<div class="card"><h3>${ic("crown", "gold")} To'liq versiya</h3><p>Barcha ${total} ta dars, ${TOTAL} ta mavzuli mashq savoli va barcha 3D vaziyatlar.</p>
+      : ME.paid ? "" : `<div class="card"><h3>${ic("crown", "gold")} To'liq versiya</h3><p>Barcha 3D vaziyatlar, jumladan Video bo'limidagi 3D mashqlar.</p>
         <button class="btn" onclick="buy()">Ochish — ${ME.price} Stars</button></div>`}
     <div class="card"><h3>${ic("users")} Do'stni taklif qiling</h3><p>Do'stingiz havolangiz orqali kirsa — ikkalangizga <b>3 kunlik Premium</b>. Taklif qilganlar: <b>${ME.refs || 0}</b></p>
       <div class="arow"><button class="btn" onclick="Invite.share()">${ic("megaphone")} Ulashish</button><button class="btn ghost" onclick="Invite.copy()">Havolani nusxalash</button></div></div>
@@ -667,12 +676,13 @@ const SIGN = {
 const Stats = {
   t: {}, tu: {}, timer: null,
   async load() { try { this.t = JSON.parse((await Cloud.get("tstat")) || "{}") || {}; } catch (e) { this.t = {}; }
+    this.topics = new Set(QS.map(q => q.t));
     const idu = {}; COURSE.forEach(u => u.lessons.forEach(l => l.ids.forEach(id => idu[id] = u.id))); QS.forEach(q => { if (idu[String(q.id)]) this.tu[q.t] = idu[String(q.id)]; }); },
   add(q, ok) { const a = this.t[q.t] || [0, 0]; a[1]++; if (ok) a[0]++; this.t[q.t] = a;
     clearTimeout(this.timer); this.timer = setTimeout(() => Cloud.set("tstat", JSON.stringify(this.t)), 1500); },
-  total() { let o = 0, n = 0; for (const [a, b] of Object.values(this.t)) { o += a; n += b; } return [o, n]; },
+  total() { let o = 0, n = 0; for (const [t, [a, b]] of Object.entries(this.t)) if (this.topics.has(t)) { o += a; n += b; } return [o, n]; },
   units() { return COURSE.map(u => { let o = 0, n = 0; for (const [t, [a, b]] of Object.entries(this.t)) if (this.tu[t] === u.id) { o += a; n += b; } return { u, o, n, p: n ? o / n : null }; }); },
-  weakTopics() { return Object.entries(this.t).filter(([, [, n]]) => n >= 3).map(([t, [o, n]]) => ({ t, o, n, p: o / n })).sort((a, b) => a.p - b.p); },
+  weakTopics() { return Object.entries(this.t).filter(([t, [, n]]) => this.topics.has(t) && n >= 3).map(([t, [o, n]]) => ({ t, o, n, p: o / n })).sort((a, b) => a.p - b.p); },
   ready() {
     const total = COURSE.reduce((a, u) => a + u.lessons.length, 0) || 1, lp = Object.values(G().progress || {}).filter(p => p[2]).length / total;
     const tp = Object.values(Tickets.res).filter(r => r[1]).length / Math.max(1, TICKETS.length);
@@ -696,7 +706,7 @@ const Stats = {
     const pc = p => p === null ? "—" : Math.round(p * 100) + "%";
     app.innerHTML = `<h1>Tahlil</h1>
       <div class="card goal">${this.ring(R.pct, 88)}<div><h3>Imtihonga tayyorlik: ${R.pct}%</h3><p>${R.next}</p></div></div>
-      <div class="stats g3"><div class="stat"><b>${n ? Math.round(o / n * 100) + "%" : "—"}</b>aniqlik</div><div class="stat"><b>${n}</b>javob</div><div class="stat"><b>${Mist.ids.length}</b>xato savol</div></div>
+      <div class="stats g3"><div class="stat"><b>${n ? Math.round(o / n * 100) + "%" : "—"}</b>aniqlik</div><div class="stat"><b>${n}</b>javob</div><div class="stat"><b>${Mist.list().length}</b>xato savol</div></div>
       <button class="btn" onclick="Stats.smart()">${ic("sparkles")} Aqlli mashq — 20 savol</button>
       <p style="font-size:13px;margin:6px 2px 0">Aqlli mashq zaif mavzularingiz va xato qilgan savollaringizdan tuziladi.</p>
       <div class="sec">Bo'limlar bo'yicha</div>
@@ -710,11 +720,11 @@ const Stats = {
   },
   smart() {
     const W = this.weakTopics().filter(x => x.p < 0.85).map(x => x.t), seen = new Set(Object.keys(this.t));
-    const unseen = [...new Set(PRACTICE_QUESTIONS.map(q => q.t))].filter(t => !seen.has(t));
+    const unseen = [...new Set(QS.map(q => q.t))].filter(t => !seen.has(t));
     const pool = new Map(), add = q => q && pool.size < 20 && pool.set(String(q.id), q);
     shuffle(Mist.list()).slice(0, 8).forEach(add);
-    const fromTopics = ts => shuffle(PRACTICE_QUESTIONS.filter(q => ts.includes(q.t)));
-    fromTopics(W.slice(0, 3)).forEach(add); fromTopics(unseen.slice(0, 3)).forEach(add); shuffle(PRACTICE_QUESTIONS).forEach(add);
+    const fromTopics = ts => shuffle(QS.filter(q => ts.includes(q.t)));
+    fromTopics(W.slice(0, 3)).forEach(add); fromTopics(unseen.slice(0, 3)).forEach(add); shuffle(QS).forEach(add);
     Test.st = { mode: "smart", list: shuffle([...pool.values()]), i: 0, ok: 0, err: 0, done: false }; clearInterval(Test.timer); scrollTo(0, 0); Test.render();
   },
 };
@@ -727,7 +737,7 @@ const Tickets = {
   show() {
     if (!TICKETS.length) return toast("Biletlar yuklanmadi. Ilovani qayta ochib ko'ring.");
     const done = Object.values(this.res).filter(r => r[1]).length;
-    app.innerHTML = `<h1>Avtotest biletlari</h1><p>${PDF_QUESTIONS.length} ta bepul savol</p>
+    app.innerHTML = `<h1>Avtotest biletlari</h1><p>${QS.length} ta bepul savol</p>
       <div class="card"><h3>${ic("badge-check")} O'tilgan biletlar: ${done} / ${TICKETS.length}</h3><div class="pb2"><i style="width:${done / Math.max(1, TICKETS.length) * 100}%"></i></div></div>
       <div class="tgrid">${TICKETS.map((t, n) => { const r = this.res[n];
         return `<button class="tk ${r ? (r[1] ? "ok" : "no") : ""}" onclick="Tickets.start(${n})"><b>${n + 1}</b><small>${r ? `${r[0]}/${t.length}` : `${t.length} savol`}</small></button>`; }).join("")}</div>
@@ -759,7 +769,7 @@ async function setRemind(on) { try { ME = { ...ME, ...(await api("/api/prefs", {
 const Invite = {
   share() {
     if (!ME.ref_link) return toast("Havola hali tayyor emas. Birozdan keyin urinib ko'ring.");
-    const t = "Prava imtihoniga birga tayyorlanamiz! 🚗 1110 ta savol, 3D avtodrom va vaziyatlar. Havola orqali kirsang — 3 kun Premium sovg'a:";
+    const t = `Prava imtihoniga birga tayyorlanamiz! 🚗 ${QS.length} ta savol, 3D avtodrom va vaziyatlar. Havola orqali kirsang — 3 kun Premium sovg'a:`;
     const u = `https://t.me/share/url?url=${encodeURIComponent(ME.ref_link)}&text=${encodeURIComponent(t)}`;
     tg && tg.openTelegramLink ? tg.openTelegramLink(u) : window.open(u, "_blank");
   },
@@ -767,21 +777,41 @@ const Invite = {
 };
 
 // ================= VIDEO LENTA (Reels uslubida: animatsiya + savol + izoh) =================
+const TOPIC_ANIMATION = {
+  "Yo'l-transport hodisasi": "avariya",
+  "Piyodalar va o'tish joylari": "piyoda",
+  "Maxsus transport vositalari": "maxsus",
+  "Svetofor va tartibga soluvchi ishoralari": "svetofor",
+  "Harakatlanish tezligi": "tezlik",
+  "Quvib o'tish": "quvib",
+  "To'xtash va to'xtab turish": "toxtash",
+  "Temir yo'l kesishmalari": "temiryol",
+  "Tik balandlik va nishabliklar": "tik",
+  "Tashqi yoritish asboblari": "chiroq",
+  "Shatakka olish": "shatak",
+};
 const Feed = {
-  items: [], built: false, FREE: 5,
+  items: [], built: false,
   build() {
     const by = {};
-    QS.forEach(q => { const id = window.RULE_ANIM_ID && RULE_ANIM_ID(q.src, q.t); if (id) (by[id] ||= []).push(q); });
+    for (const q of QS) {
+      if (q.missingImage) continue;
+      const animation = window.RULE_ANIM_ID?.(q.src, q.t) || TOPIC_ANIMATION[q.t];
+      const group = animation || (q.img ? q.t : "");
+      if (group) (by[group] ||= []).push({ type: "q", q, animation });
+    }
     const pools = Object.values(by).map(a => shuffle(a).slice(0, 4)), out = [];
-    for (let r = 0; r < 4; r++) shuffle(pools).forEach(p => p[r] && out.push({ type: "q", q: p[r] }));
+    for (let r = 0; r < 4; r++) shuffle(pools).forEach(p => p[r] && out.push(p[r]));
     const vz = window.Vz && Vz.list ? Vz.list() : [];
     vz.forEach((v, k) => out.splice(Math.min(out.length, 2 + k * 4), 0, { type: "vz", v }));
     this.items = out.slice(0, 48); this.built = true;
   },
   open() {
+    if (!window.Vz) return open3D("./vaziyat.js", () => this.open());
     if (!this.built) this.build();
-    const el = document.getElementById("feed"), n = this.items.length;
-    el.innerHTML = `<div class="fhead"><b>Video</b><span>${ME.paid ? `${n} ta video` : `${this.FREE} ta video bepul`}</span><button onclick="Feed.close()">${ic("x")}</button></div>
+    const el = document.getElementById("feed");
+    const available = this.items.filter((_, k) => !this.locked(k)).length;
+    el.innerHTML = `<div class="fhead"><b>Video</b><span>${available} ta mashg'ulot</span><button onclick="Feed.close()">${ic("x")}</button></div>
       <div class="fscroll" id="fscroll">${this.items.map((it, k) => this.card(it, k)).join("")}</div>`;
     el.style.display = "block"; document.body.style.overflow = "hidden";
     const io = new IntersectionObserver(es => es.forEach(e => {
@@ -793,24 +823,29 @@ const Feed = {
     el.querySelectorAll(".fcard").forEach(c => io.observe(c)); this.io = io; this.cur = 0;
   },
   close() { const el = document.getElementById("feed"); this.io && this.io.disconnect(); el.style.display = "none"; el.innerHTML = ""; document.body.style.overflow = ""; Voice.stop(); },
-  locked(k) { return !ME.paid && k >= this.FREE; },
-  anim(k) { const it = this.items[k]; if (this.locked(k)) return ""; return it.type === "q" ? (RULE_ANIM(it.q.src, it.q.t) || "") : `<div class="fvz">${ib("clapperboard", "#dc2626", "xl")}</div>`; },
+  locked(k) { const item = this.items[k]; return !ME.paid && item.type === "vz" && !item.v.free; },
+  anim(k) {
+    const item = this.items[k];
+    if (this.locked(k)) return "";
+    if (item.type === "vz") return `<div class="fvz">${ib("clapperboard", "#dc2626", "xl")}</div>`;
+    return item.q.img ? questionImage(item.q, "auto") : window.RULE_ANIM_BY_ID?.(item.animation) || "";
+  },
   card(it, k) {
-    if (this.locked(k)) return k === this.FREE ? `<section class="fcard lockc" data-k="${k}"><div class="fanim"></div><div class="fbody" style="text-align:center">${ib("lock", "#f59e0b", "xl")}
-      <h2>Bepul videolar shu yerda tugadi</h2><p>Yana ${this.items.length - this.FREE} ta video to'liq versiyada.</p><button class="btn" onclick="Feed.close();buy()">To'liq versiyani ochish</button></div></section>` : "";
+    if (this.locked(k)) return `<section class="fcard lockc" data-k="${k}"><div class="fanim"></div><div class="fbody" style="text-align:center">${ib("lock", "#f59e0b", "xl")}
+      <h2>${esc(it.v.title)}</h2><p>Bu 3D vaziyat to'liq versiyada.</p><button class="btn" onclick="Feed.close();buy()">To'liq versiyani ochish</button></div></section>`;
     if (it.type === "vz") return `<section class="fcard" data-k="${k}"><div class="fanim"></div><div class="fbody"><span class="ftag">3D vaziyat · YHQ ${esc(it.v.band)}</span>
       <h2>${esc(it.v.title)}</h2><p>${esc(it.v.q)}</p><button class="btn" onclick="Feed.close();Vz.play(${it.v.i})">${ic("play")} 3D'da ko'rish va javob berish</button></div></section>`;
     const q = it.q, liked = Feed.likes.has(String(q.id));
     return `<section class="fcard" data-k="${k}"><div class="fanim"></div><div class="fbody"><span class="ftag">${esc(q.t)}</span>
-      <h2>${esc(q.q)} <button class="listen" onclick="Feed.read(${k})">${ic("volume-2")}</button></h2>
-      <div class="fopts">${q.o.map((t, j) => `<button onclick="Feed.answer(${k}, ${j}, this)"><b>${j + 1}</b>${esc(t)}</button>`).join("")}</div><div class="fexp"></div></div>
+      <h2><span class="noalif">${esc(q.q)}</span> <button class="listen" onclick="Feed.read(${k})">${ic("volume-2")}</button></h2>
+      <div class="fopts">${q.o.map((t, j) => `<button onclick="Feed.answer(${k}, ${j}, this)"><b>${j + 1}</b><span class="noalif">${esc(t)}</span></button>`).join("")}</div><div class="fexp"></div></div>
       <div class="fside"><button class="${liked ? "on" : ""}" onclick="Feed.like('${q.id}', this)">${ic("heart")}</button><button onclick="Feed.save('${q.id}', this)">${ic("book-marked")}</button><button onclick="Invite.share()">${ic("share-2")}</button></div></section>`;
   },
   answer(k, j, btn) {
     const q = this.items[k].q, box = btn.parentElement; if (box.dataset.done) return; box.dataset.done = 1;
     [...box.children].forEach((b, i) => b.classList.add(i === q.a ? "good" : i === j ? "bad" : "dim"));
     Stats.add(q, j === q.a); if (j === q.a) Mist.remove(q.id); else Mist.add(q.id);
-    box.nextElementSibling.innerHTML = `<div class="explain">${ic("lightbulb", "gold")} ${esc(q.e || "")}${q.iq ? `<div class="quote">${ic("scroll-text")} YHQ: «${esc(q.iq)}»</div>` : ""}</div>`;
+    if (q.e) box.nextElementSibling.innerHTML = `<div class="explain">${ic("lightbulb", "gold")} ${esc(q.e)}${q.iq ? `<div class="quote">${ic("scroll-text")} YHQ: «${esc(q.iq)}»</div>` : ""}</div>`;
     Voice.say(j === q.a ? `To'g'ri! ${q.e || ""}` : `Noto'g'ri. To'g'ri javob: ${q.o[q.a]}. ${q.e || ""}`);
   },
   read(k) { const q = this.items[k].q; Voice.say(`${q.q}. ` + q.o.map((t, j) => `${j + 1}: ${t}.`).join(" ")); },
@@ -1014,14 +1049,30 @@ const vbtn = () => `<button class="vbtn" onclick="Voice.set(!Voice.on)" title="O
 
 // ================= XATOLAR DAFTARI (Telegram bulutida saqlanadi — boshqa qurilmada ham ko'rinadi) =================
 const Cloud = {
-  get(k) { return new Promise(r => { const cs = tg && tg.CloudStorage; if (cs && tg.isVersionAtLeast && tg.isVersionAtLeast("6.9")) cs.getItem(k, (e, v) => r(e ? lsGet(k) : (v || lsGet(k)))); else r(lsGet(k)); }); },
+  get(k) {
+    const local = lsGet(k), cs = tg?.CloudStorage;
+    if (!cs || !tg.isVersionAtLeast?.("6.9")) return Promise.resolve(local);
+    return new Promise(resolve => {
+      const timer = setTimeout(() => resolve(local), 1500);
+      try {
+        cs.getItem(k, (err, value) => {
+          clearTimeout(timer);
+          resolve(err ? local : value || local);
+        });
+      } catch {
+        clearTimeout(timer);
+        resolve(local);
+      }
+    });
+  },
   set(k, v) { lsSet(k, v); const cs = tg && tg.CloudStorage; if (cs && tg.isVersionAtLeast && tg.isVersionAtLeast("6.9")) try { cs.setItem(k, v, () => {}); } catch (e) {} },
 };
 const Mist = {
   ids: [], drive: {},
   async load() {
-    try { this.ids = ((await Cloud.get("wrong")) || "").split(",").filter(Boolean); } catch (e) {}
-    try { this.drive = JSON.parse((await Cloud.get("derr")) || "{}") || {}; } catch (e) { this.drive = {}; }
+    const [wrong, drive] = await Promise.all([Cloud.get("wrong"), Cloud.get("derr")]);
+    this.ids = (wrong || "").split(",").filter(Boolean);
+    try { this.drive = JSON.parse(drive || "{}") || {}; } catch (e) { this.drive = {}; }
   },
   save() {
     const stored = this.ids.slice(-500).join(",");
@@ -1058,15 +1109,19 @@ document.getElementById("game").classList.toggle("mini", lsGet("dashMini") !== "
 const shuffle = a => a.map(x => [Math.random(), x]).sort((p, q) => p[0] - q[0]).map(x => x[1]);
 
 const esc = v => String(v).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+function questionImage(q, priority) {
+  const size = q.imageWidth > 0 && q.imageHeight > 0 ? ` width="${q.imageWidth}" height="${q.imageHeight}"` : "";
+  return `<img class="pic" src="${esc(q.img)}" alt="Savol rasmi"${size} decoding="async" fetchpriority="${priority}">`;
+}
 const EXAM_QUESTIONS = 20, EXAM_PASS = 18, EXAM_TIME = 25 * 60_000;
 const testTime = seconds => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 const Test = {
-  st: null, timer: null, T: [],
+  st: null, timer: null, T: [], preparedImages: new Set(),
   // mashq: mavzu tanlanadi, har safar 20 ta savol; imtihon: barcha savollardan tasodifiy 20 ta
   start(mode, topic) {
-    if (mode === "exam") return this.startExam(shuffle(PDF_QUESTIONS.filter(q => !q.missingImage)).slice(0, EXAM_QUESTIONS));
-    if (mode === "practice" && topic === undefined && PRACTICE_QUESTIONS.length > 20) return this.topics();
-    const pool = topic ? PRACTICE_QUESTIONS.filter(q => q.t === topic) : PRACTICE_QUESTIONS;
+    if (mode === "exam") return this.startExam(shuffle(QS.filter(q => !q.missingImage)).slice(0, EXAM_QUESTIONS));
+    if (mode === "practice" && topic === undefined && QS.length > 20) return this.topics();
+    const pool = topic ? QS.filter(q => q.t === topic) : QS;
     if (!pool.length) return toast("Savollar yuklanmadi. Qayta urinib ko'ring.");
     this.st = { mode, topic, list: shuffle(pool).slice(0, 20), i: 0, ok: 0, err: 0, done: false };
     clearInterval(this.timer);
@@ -1085,11 +1140,11 @@ const Test = {
     scrollTo(0, 0);
   },
   topics() {
-    const m = new Map(); PRACTICE_QUESTIONS.forEach(q => m.set(q.t, (m.get(q.t) || 0) + 1));
+    const m = new Map(); QS.forEach(q => m.set(q.t, (m.get(q.t) || 0) + 1));
     const items = [...m].sort((a, b) => b[1] - a[1]); this.T = items.map(x => x[0]);
     app.innerHTML = `<h1>Mavzu bo'yicha test</h1>
       <p>Mavzuni tanlang. Har safar shu mavzudan 20 tagacha savol aralash tartibda beriladi.</p>
-      <button class="tile" onclick="Test.start('practice', '')">${ib("shuffle", "#7c3aed")}<div><b>Aralash — barcha mavzular</b><span>${PRACTICE_QUESTIONS.length} ta savol</span></div></button>
+      <button class="tile" onclick="Test.start('practice', '')">${ib("shuffle", "#7c3aed")}<div><b>Aralash — barcha mavzular</b><span>${QS.length} ta savol</span></div></button>
       ${items.map(([t, n], i) => `<button class="opt" onclick="Test.start('practice', Test.T[${i}])">${esc(t)} <small style="opacity:.6">· ${n} ta</small></button>`).join("")}
       <button class="btn ghost" onclick="home()">Orqaga</button>`;
   },
@@ -1128,7 +1183,7 @@ const Test = {
       ${exam ? "" : `<p style="margin:6px 0 0;font-weight:700;font-size:14px">${title}</p>`}
       ${exam ? heading : ""}
       ${q.s ? `<div class="sign zoomable" onclick="Test.zoom(this)">${SIGN[q.s] || ""}</div>` : ""}
-      ${q.img ? `<div class="qpic noalif zoomable" onclick="Test.zoom(this)"><img class="pic" src="${q.img}" alt="Savol rasmi" loading="lazy"><span class="zbtn">${ic("search")}</span></div>` : q.pic && window.PIC ? `<div class="qpic noalif zoomable" onclick="Test.zoom(this)">${PIC(q.pic)}<span class="zbtn">${ic("search")}</span></div>` : ""}
+      ${q.img ? `<div class="qpic noalif zoomable pending" onclick="Test.zoom(this)">${questionImage(q, "high")}<span class="picture-spinner" role="status" aria-label="Rasm yuklanmoqda"><span class="loader-ring" aria-hidden="true"></span></span><span class="zbtn">${ic("search")}</span></div>` : q.pic && window.PIC ? `<div class="qpic noalif zoomable" onclick="Test.zoom(this)">${PIC(q.pic)}<span class="zbtn">${ic("search")}</span></div>` : ""}
       ${q.missingImage ? "<p>Bu savolning rasmi mavjud emas.</p>" : ""}
       ${q.im && window.ROADSIGN ? `<div class="qimg noalif zoomable" onclick="Test.zoom(this)">${q.im.map(k => (k[0] === "S" ? ROADSIGN : ROADMARK)(k.slice(2)) || "").join("")}<span class="zbtn">${ic("search")}</span></div>` : ""}
       ${s.topic ? `<p style="margin:0">${esc(s.topic)}</p>` : ""}
@@ -1140,13 +1195,38 @@ const Test = {
         return `<button class="opt${c ? " withimg" : ""}${cls}" ${pressed} ${done ? "disabled" : ""} onclick="Test.answer(${k})"><span class="fk">${label}</span>${c ? `<span class="oimg noalif">${ROADSIGN(c) || ""}</span>` : ""}<span${q.page ? ' class="noalif"' : ""}>${esc(t)}</span></button>`; }).join("")}
       <div id="after">${exam ? (done ? `<button class="btn" onclick="Test.next()">Keyingi javobsiz savol</button>`
         : `<button class="btn" id="exam-confirm" ${s.choices[s.i] === undefined ? "disabled" : ""} onclick="Test.confirm()">Javobni tasdiqlash</button>`)
-        : done ? `${q.page ? `<div class="explain">Manba <a class="noalif" href="${PDF_SOURCE}#page=${q.page}" target="_blank" rel="noopener">Complex Programmer</a></div>`
+        : done ? `${q.page ? `<div class="explain">${q.e ? `<p>${esc(q.e)}</p>` : ""}Manba <a class="noalif" href="${PDF_SOURCE}#page=${q.page}" target="_blank" rel="noopener">Complex Programmer</a></div>`
           : `<div class="explain">${ic("lightbulb", "gold")} ${esc(q.e)}${window.RULE_ANIM ? (a => a ? `<div class="anim">${a}</div>` : "")(RULE_ANIM(q.src, q.t)) : ""}${q.iq ? `<div class="quote">${ic("scroll-text")} YHQ: «${esc(q.iq)}»</div>` : ""}${q.src ? `<small>${ic("book-marked")} Manba: YHQ, ${esc(q.src)}</small>` : ""}</div>`}
           <button class="btn" onclick="Test.next()">${s.list.every((_, j) => s.ans[j] !== undefined) ? "Natija" : "Keyingisi →"}</button>` : ""}</div>
       <button class="btn ghost" onclick="Test.quit()">Chiqish</button>`;
     const cur = document.querySelector("#tnav .cur"); cur && cur.scrollIntoView({ inline: "center", block: "nearest" });
+    const picture = app.querySelector(".qpic.pending .pic");
+    if (picture) {
+      const ready = () => picture.parentElement?.classList.remove("pending");
+      if (picture.complete) ready();
+      else {
+        picture.addEventListener("load", ready, { once: true });
+        picture.addEventListener("error", ready, { once: true });
+      }
+    }
+    this.prepareImages(s);
     if (exam) this.tick();
     else if (!noRead && !done) this.read();
+  },
+  prepareImages(s) {
+    if (navigator.connection?.saveData) return;
+    let remaining = 2;
+    for (let offset = 1; offset < s.list.length && remaining > 0; offset++) {
+      const i = (s.i + offset) % s.list.length, url = s.list[i].img;
+      if (!url || s.ans[i] !== undefined) continue;
+      remaining--;
+      if (this.preparedImages.has(url)) continue;
+      const img = new Image();
+      img.fetchPriority = "low";
+      img.addEventListener("error", () => this.preparedImages.delete(url), { once: true });
+      this.preparedImages.add(url);
+      img.src = url;
+    }
   },
   read() { const q = this.st.list[this.st.i]; Voice.say(`${q.q}. ` + q.o.map((t, k) => `${k + 1}: ${t}.`).join(" ")); },
   go(j) {
@@ -1195,7 +1275,12 @@ const Test = {
     tg && tg.openTelegramLink ? tg.openTelegramLink(u) : window.open(u, "_blank");
   },
   zoom(el) {
-    const z = document.createElement("div"); z.className = "zoomov noalif"; z.innerHTML = el.innerHTML.replace(/<span class="zbtn">[\s\S]*?<\/span>/, "") + `<p>Yopish uchun bosing</p>`;
+    if (el.classList.contains("pending")) return;
+    const z = document.createElement("div"); z.className = "zoomov noalif";
+    const image = el.cloneNode(true);
+    image.querySelector(".zbtn")?.remove();
+    image.querySelector(".picture-spinner")?.remove();
+    z.innerHTML = image.innerHTML + `<p>Yopish uchun bosing</p>`;
     z.onclick = () => z.remove(); document.body.appendChild(z);
   },
   quit() {
@@ -1256,9 +1341,28 @@ addEventListener("keydown", e => {
 
 // ================= AVTODROM (3D — avtodrom3d.js) =================
 window.setMe = x => { ME = { ...ME, ...x }; };
+async function open3D(path, open) {
+  if (document.getElementById("module-loading")) return;
+  const loader = loadingView.cloneNode(true);
+  loader.id = "module-loading";
+  loader.classList.add("overlay");
+  document.body.appendChild(loader);
+  try {
+    await import(path);
+    open();
+  } catch {
+    toast("3D fayllar yuklanmadi. Qayta urinib ko'ring.");
+  } finally {
+    loader.remove();
+  }
+}
+function openSituations() {
+  if (!window.Vz) return open3D("./vaziyat.js", openSituations);
+  Vz.open();
+}
 function carSelect() {
-  if (window.Drive && Drive.opts && Drive.opts.instr === false && lsGet("instr") === "1") Drive.opts.instr = true;
-  if (!window.Drive) { app.innerHTML = `<p>3D avtodrom yuklanmoqda...</p>`; return setTimeout(carSelect, 400); }
+  if (!window.Drive) return open3D("./avtodrom3d.js", carSelect);
+  if (Drive.opts.instr === false && lsGet("instr") === "1") Drive.opts.instr = true;
   app.innerHTML = `
     <h1>3D avtodrom</h1>
     <div class="card"><h3>${ic("settings")} Rejim</h3>
@@ -1369,7 +1473,7 @@ document.querySelectorAll("#gearbox button").forEach(b => b.addEventListener("po
 // klaviatura: ↑ gaz, ↓/probel tormoz, ← → rul, P R N D uzatma, Q/E povorotnik, H signal, C kamera
 const KEYS = { ArrowLeft: "left", ArrowRight: "right" };
 addEventListener("keydown", e => {
-  if (!Drive.run) return;
+  if (!window.Drive?.run) return;
   if (KEYS[e.key]) Drive.keys[KEYS[e.key]] = true;
   else if (e.key === "ArrowUp") Drive.ctl.gas = 1;
   else if (e.key === "ArrowDown" || e.key === " ") Drive.ctl.brake = 1;
@@ -1380,6 +1484,7 @@ addEventListener("keydown", e => {
   else if (e.key === "c" && !e.repeat) Drive.toggleCam();
 });
 addEventListener("keyup", e => {
+  if (!window.Drive) return;
   if (KEYS[e.key]) Drive.keys[KEYS[e.key]] = false;
   else if (e.key === "ArrowUp") Drive.ctl.gas = 0;
   else if (e.key === "ArrowDown" || e.key === " ") Drive.ctl.brake = 0;
@@ -1589,8 +1694,5 @@ new MutationObserver(ms => { for (const m of ms) { if (m.type === "characterData
 
 load();
 </script>
-<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
-<script type="module" src="avtodrom3d.js"></script>
-<script type="module" src="vaziyat.js"></script>
 </body>
 </html>

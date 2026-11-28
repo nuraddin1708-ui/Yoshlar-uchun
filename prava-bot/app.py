@@ -36,8 +36,9 @@ if not WEBAPP_URL and os.environ.get("RENDER_EXTERNAL_URL"):     # Render ham
 PRICE_STARS = int(os.environ.get("PRICE_STARS", "25"))  # narx Telegram Stars'da
 PORT = int(os.environ.get("PORT", "8080"))
 DEV = os.environ.get("DEV") == "1"                     # faqat lokal sinov uchun
-FREE_QUESTIONS = 10
-QUESTIONS = json.loads((HERE / "questions.json").read_text(encoding="utf-8"))
+AVTOTEST = json.loads((HERE / "webapp" / "avtotest" / "questions.json").read_text(encoding="utf-8"))
+QUESTIONS = [question for ticket in AVTOTEST for question in ticket]
+TICKETS = [[question["id"] for question in ticket] for ticket in AVTOTEST]
 
 # ---------- MA'LUMOTLAR BAZASI ----------
 # DB_PATH — doimiy diskdagi fayl (masalan, Railway volume: /data/users.db). Aks holda server qayta ishga tushganda to'lovlar yo'qoladi.
@@ -106,8 +107,7 @@ async def api_me(request):
 async def api_questions(request):
     tg = auth(request)
     u = get_user(tg["id"], tg.get("first_name", ""))
-    qs = QUESTIONS if u["paid"] else QUESTIONS[:FREE_QUESTIONS]
-    return web.json_response({"paid": u["paid"], "total": len(QUESTIONS), "questions": qs})
+    return web.json_response({"paid": u["paid"], "total": len(QUESTIONS), "free": len(QUESTIONS), "questions": QUESTIONS, "tickets": TICKETS})
 
 
 async def api_result(request):
@@ -137,7 +137,7 @@ async def api_invoice(request):
 def invoice_args(uid):
     from aiogram.types import LabeledPrice
     return dict(title="Yo'l qoidasi — to'liq versiya",
-                description=f"Barcha {len(QUESTIONS)} ta mavzuli mashq savoli.",
+                description="Barcha 3D vaziyatlar, jumladan Video bo'limidagi 3D mashqlar.",
                 payload=f"full:{uid}", currency="XTR",
                 prices=[LabeledPrice(label="To'liq versiya", amount=PRICE_STARS)])
 
@@ -174,8 +174,7 @@ def make_bot():
     async def start(m: Message):
         u = get_user(m.from_user.id, m.from_user.first_name)
         status = "✅ To'liq versiya ochilgan." if u["paid"] else (
-            f"Bepul: {FREE_QUESTIONS} ta savol va avtodromda mashq.\n"
-            f"Avtotest biletlari va nazariy imtihon mashqi bepul. To'liq versiya: {len(QUESTIONS)} ta mavzuli mashq savoli.")
+            f"Bepul: {len(QUESTIONS)} ta avtotest savoli, biletlar, nazariy imtihon mashqi va avtodrom.")
         await m.answer(f"Assalomu alaykum, {m.from_user.first_name}! 👋\n"
                        "🚦 Yo'l qoidasi — biz bilan osonroq!\n\n"
                        "Prava imtihoniga tayyorlaning: avtodromda mashina haydang va testlarni yeching.\n\n"

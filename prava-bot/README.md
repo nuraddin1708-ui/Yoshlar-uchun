@@ -43,13 +43,14 @@ Avtodrom **IIV vazirining 2024-yil 18-yanvardagi 27-son buyrug'i** bilan tasdiql
 | Qism | Bepul | To'liq versiya |
 |---|---|---|
 | Avtodrom | ✅ | ✅ |
-| Mavzuli mashq | Avtotest savollari va tanlangan izohli savollar | Avtotest savollari va barcha 1 184 ta izohli savol |
+| Darslar va mavzuli mashqlar (30 mavzu) | ✅ | ✅ |
 | Avtotest biletlari (139 bilet, 1 383 savol) | ✅ | ✅ |
 | Nazariy imtihon mashqi (20 ta savol, 25 daqiqa, 18 ta to'g'ri javob) | ✅ | ✅ |
+| 3D vaziyatli savollar | 3 ta vaziyat | Barcha vaziyatlar |
 
 Avtotest biletlari 2026-yil 18-oktabrdagi PDF tartibida beriladi. Manba faylidagi 903 ta rasm bog'lanishi saqlangan. PDF'da rasmi chiqmagan 24 ta savol biletlar ichida belgilangan. Tasodifiy nazariy imtihon rasmi to'liq bo'lgan va matnli savollardan tuziladi. [Complex Programmer PDF](https://complexprogrammer.uz/media/avtotest/avtotest-savollar-javoblar-uz.pdf)
 
-Import qilingan 1 383 ta savol mavzuli testlarda 30 ta mavzu bo'yicha ishlanadi. Avtotest savollari bepul va Premium hisoblarda ochiq.
+Darslar, mavzuli mashqlar, aqlli mashq, biletlar, nazariy imtihon va Video bo'limidagi test kartalari shu bazadan foydalanadi. Avtotest savollari bepul va Premium hisoblarda ochiq.
 
 - To'lov **Telegram Stars** orqali qabul qilinadi (narx: `.env` dagi `PRICE_STARS`).
 - To'lov foydalanuvchining Telegram akkauntiga bog'lanadi. Havolani boshqa odamga yuborsa ham, u odam to'lamagan bo'lsa, to'liq versiya ochilmaydi.
@@ -94,35 +95,26 @@ Bot, Mini App va baza bitta **Cloudflare Worker**da ishlaydi (`worker/` papkasi)
 
 ## Savollar bazasi
 
-Savollar `questions.json` faylida. Har bir savol:
+Faol baza `webapp/avtotest/questions.json` faylida. Savollar bilet tartibida saqlanadi:
 
 ```json
-{"id": "B-140", "t": "Mavzu", "q": "Savol matni", "o": ["Javob 1", "Javob 2", "Javob 3", "Javob 4"], "a": 1, "e": "Izoh", "src": "79-band", "iq": "YHQ'dan asl iqtibos"}
+{"id": "CP-001-01", "number": 1, "t": "Mavzu", "q": "Savol matni", "o": ["Javob 1", "Javob 2"], "a": 1, "page": 2}
 ```
 
 - `a` — to'g'ri javobning raqami (0 dan boshlanadi).
-- `src` — YHQdagi manba (band yoki ilova), `iq` — qonundan asl iqtibos. Ikkalasi ham mashq rejimida izoh ostida ko'rsatiladi.
-- Mashq rejimida mavzu tanlanadi va har safar 20 ta savol beriladi; imtihonda barcha savollardan tasodifiy 20 ta.
-- **Rasmlar:** 248 ta savolda yo'l belgisi yoki chizig'i rasmi, 43 ta savolda javob variantlari belgilar rasmi bilan (`webapp/belgilar.js`, SVG, YHQ 1- va 2-ilovalaridagi nomlar bo'yicha). Shakli aniq bo'lmagan bir nechta belgi uchun xato rasm o'rniga guruh ramkasi va raqami chiqadi.
-- **Animatsiyalar:** 17 ta qoida sahnasi (chorrahalar, svetofor, piyodalar o'tish joyi, quvib o'tish, temir yo'l kesishmasi, avariya, maxsus transport, aylanma, fara chiroqlari, shatak va boshqalar) — mashq rejimida izoh ostida, savolning YHQ bandiga qarab (`webapp/animatsiya.js`).
+- `number` — biletdagi savol raqami, `page` — PDF'dagi sahifa.
+- `img` — savol rasmi, `imageWidth` va `imageHeight` — JPEG o'lchamlari.
+- Mavzuli mashqda tanlangan mavzudan 20 tagacha savol beriladi.
 - **3D vaziyatli savollar** (`webapp/vaziyat.js`): 9 ta vaziyat — teng chorraha (105), asosiy yo'l (104), chapga burilish (107), uch avtomobil (105), tramvay (105, 2-xatboshi), tez yordam (26), piyoda (109), aylanma chorraha (98), temir yo'l kesishmasi (118). 10 soniyali taymer; noto'g'ri javobda transport vositalari to'qnashadi (piyoda vaziyatida — keskin tormoz), keyin to'g'ri tartib yashil yo'nalish bilan va YHQ iqtibosi ko'rsatiladi. Bepul versiyada birinchi 3 tasi.
-- **Alifbo:** bosh sahifada tanlanadi — yangi (ö, ğ, ş, ç; standart) yoki amaldagi (o', g', sh, ch). Bazadagi matn amaldagi alifboda saqlanadi, yangi alifbo ekranda almashtiriladi.
-- `s` — ixtiyoriy belgi rasmi: `stop`, `giveway`, `noentry`, `warning`, `straight`, `crossing`, `redlight`, `yellow`, `rail`, `solid`, `dashed`.
-- Yangi savol qo'shgach, botni qayta ishga tushiring.
-
-✅ Bazada **1110 ta savol**, 65 ta mavzu bo'yicha. Har bir savol amaldagi YHQ (Vazirlar Mahkamasining 2022-yil 12-apreldagi 172-son qarori, o'zgartishlari bilan) bilan tekshirilgan:
-- 1059 ta savolda qonundan asl iqtibos (`iq`) bor. 1047 tasi YHQ matnida so'zma-so'z topildi, qolgan 12 tasi (jadval va formulalar) qo'lda tasdiqlandi.
-- Iqtibos ko'rsatilgan bandda turgani tekshirildi; 12¹–12³-bandlar manbasi tuzatildi.
-- To'g'ri javob iqtibosga mosligi avtomatik solishtirildi; shubhali 68 ta va tasodifiy 30 ta savol qo'lda ko'rib chiqildi — xato topilmadi.
-
-YHQ o'zgarsa, tegishli savollarni qayta tekshiring.
+- **Alifbo:** Mini App interfeysi uchun alifboni tanlash mumkin. Import qilingan savol va javob matnlari PDF'dagi yozuvda ko'rsatiladi.
 
 ## Fayllar
 
 - `app.py` — o'z serveringiz uchun muqobil server (Python)
 - `webapp/index.html` — Mini App: bosh sahifa va test
 - `webapp/avtodrom3d.js` — 3D avtodrom
-- `questions.json` — savollar bazasi
+- `webapp/avtotest/questions.json` — faol avtotest bazasi
+- `questions.json` — arxivdagi savollar bazasi
 - `users.db` — foydalanuvchilar va to'lovlar (avtomatik yaratiladi, joyi `DB_PATH` bilan beriladi; zaxira nusxasini saqlang)
 - `worker/` — Cloudflare Worker (asosiy server)
 - `Dockerfile` (repo ildizida) — VPS uchun muqobil
