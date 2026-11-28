@@ -417,7 +417,6 @@ const loadingView = app.firstElementChild.cloneNode(true);
 document.querySelectorAll("[data-ic]").forEach(el => el.innerHTML = ic(el.dataset.ic));
 tg && tg.disableVerticalSwipes && tg.disableVerticalSwipes();   // rulni aylantirganda ilova pastga surilib yopilmasin
 let ME = null, QS = [], TICKETS = [];
-const PDF_SOURCE = "https://complexprogrammer.uz/media/avtotest/avtotest-savollar-javoblar-uz.pdf";
 
 async function api(path, body) {
   const r = await fetch(path, { method: body ? "POST" : "GET", headers: { "X-Init-Data": INIT, "Content-Type": "application/json" },
@@ -1195,8 +1194,8 @@ const Test = {
         return `<button class="opt${c ? " withimg" : ""}${cls}" ${pressed} ${done ? "disabled" : ""} onclick="Test.answer(${k})"><span class="fk">${label}</span>${c ? `<span class="oimg noalif">${ROADSIGN(c) || ""}</span>` : ""}<span${q.page ? ' class="noalif"' : ""}>${esc(t)}</span></button>`; }).join("")}
       <div id="after">${exam ? (done ? `<button class="btn" onclick="Test.next()">Keyingi javobsiz savol</button>`
         : `<button class="btn" id="exam-confirm" ${s.choices[s.i] === undefined ? "disabled" : ""} onclick="Test.confirm()">Javobni tasdiqlash</button>`)
-        : done ? `${q.page ? `<div class="explain">${q.e ? `<p>${esc(q.e)}</p>` : ""}Manba <a class="noalif" href="${PDF_SOURCE}#page=${q.page}" target="_blank" rel="noopener">Complex Programmer</a></div>`
-          : `<div class="explain">${ic("lightbulb", "gold")} ${esc(q.e)}${window.RULE_ANIM ? (a => a ? `<div class="anim">${a}</div>` : "")(RULE_ANIM(q.src, q.t)) : ""}${q.iq ? `<div class="quote">${ic("scroll-text")} YHQ: «${esc(q.iq)}»</div>` : ""}${q.src ? `<small>${ic("book-marked")} Manba: YHQ, ${esc(q.src)}</small>` : ""}</div>`}
+        : done ? `${q.page ? (q.e ? `<div class="explain"><p>${esc(q.e)}</p></div>` : "")
+          : `<div class="explain">${ic("lightbulb", "gold")} ${esc(q.e)}${window.RULE_ANIM ? (a => a ? `<div class="anim">${a}</div>` : "")(RULE_ANIM(q.src, q.t)) : ""}${q.iq ? `<div class="quote">${ic("scroll-text")} YHQ: «${esc(q.iq)}»</div>` : ""}</div>`}
           <button class="btn" onclick="Test.next()">${s.list.every((_, j) => s.ans[j] !== undefined) ? "Natija" : "Keyingisi →"}</button>` : ""}</div>
       <button class="btn ghost" onclick="Test.quit()">Chiqish</button>`;
     const cur = document.querySelector("#tnav .cur"); cur && cur.scrollIntoView({ inline: "center", block: "nearest" });
