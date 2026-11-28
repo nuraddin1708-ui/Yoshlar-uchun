@@ -403,7 +403,7 @@ const app = document.getElementById("app");
 document.querySelectorAll("[data-ic]").forEach(el => el.innerHTML = ic(el.dataset.ic));
 tg && tg.disableVerticalSwipes && tg.disableVerticalSwipes();   // rulni aylantirganda ilova pastga surilib yopilmasin
 let ME = null, QS = [], TOTAL = 0;
-let PDF_QUESTIONS = [], TICKETS = [];
+let PDF_QUESTIONS = [], TICKETS = [], PRACTICE_QUESTIONS = [];
 const PDF_SOURCE = "https://complexprogrammer.uz/media/avtotest/avtotest-savollar-javoblar-uz.pdf";
 
 async function api(path, body) {
@@ -421,7 +421,8 @@ async function load() {
     if (tickets.length) TICKETS = tickets;
     PDF_QUESTIONS = TICKETS.flat();
     ME = me; QS = d.questions; TOTAL = d.total;
-    COURSE = d.course || []; QMAP = new Map([...QS, ...PDF_QUESTIONS].map(q => [String(q.id), q]));
+    PRACTICE_QUESTIONS = [...PDF_QUESTIONS, ...QS];
+    COURSE = d.course || []; QMAP = new Map(PRACTICE_QUESTIONS.map(q => [String(q.id), q]));
     await Mist.load(); await Tickets.load(); await Stats.load();
     if (location.hash === "#admin" && ME.admin) Admin.open(); else if (!ME.consent) Legal.consent(); else home(); }
   catch (e) { app.innerHTML = `<h1>Xatolik</h1><p>Ma'lumot yuklanmadi. Botni qayta oching.</p>`; }
@@ -561,7 +562,7 @@ function practiceView() {
     <h1>Mashq</h1><p>O'zingiz tanlang: haydash, vaziyatlar yoki testlar.</p>
     <button class="tile" onclick="carSelect()">${ib("car", "#2563eb")}<div><b>3D avtodrom</b><span>"B" toifaning 12 ta rasmiy mashqi — rul, pedallar, uzatma</span></div></button>
     <button class="tile" onclick="Vz.open()">${ib("clapperboard", "#dc2626")}<div><b>3D vaziyatli savollar</b><span>Kim birinchi o'tadi? Xato javobda — to'qnashuv</span></div></button>
-    <button class="tile" onclick="Test.start('practice')">${ib("book-open", "#7c3aed")}<div><b>Mavzu bo'yicha test</b><span>${QS.length} ta savol${QS.length > 20 ? `, ${new Set(QS.map(q => q.t)).size} ta mavzu` : ""} — izoh va YHQ matni bilan</span></div></button>
+    <button class="tile" onclick="Test.start('practice')">${ib("book-open", "#7c3aed")}<div><b>Mavzu bo'yicha test</b><span>${PRACTICE_QUESTIONS.length} ta savol · ${new Set(PRACTICE_QUESTIONS.map(q => q.t)).size} ta mavzu</span></div></button>
     <button class="tile" onclick="Stats.show()">${ib("target", "#16a34a")}<div><b>Tahlil va aqlli mashq</b><span>Zaif mavzularingiz, tayyorlik foizi va ular asosida tuzilgan mashq</span></div></button>
     <button class="tile" onclick="Tickets.show()">${ib("list-checks", "#0891b2")}<div><b>Bepul avtotest biletlari</b><span>${TICKETS.length} ta bilet · ${PDF_QUESTIONS.length} ta savol</span></div></button>
     <button class="tile" onclick="Test.start('exam')">${ib("timer", "#ea580c")}<div><b>Nazariy imtihon mashqi</b><span>Bepul · 20 ta savol, 25 daqiqa, kamida 18 ta to'g'ri javob</span></div></button>
@@ -709,11 +710,11 @@ const Stats = {
   },
   smart() {
     const W = this.weakTopics().filter(x => x.p < 0.85).map(x => x.t), seen = new Set(Object.keys(this.t));
-    const unseen = [...new Set(QS.map(q => q.t))].filter(t => !seen.has(t));
+    const unseen = [...new Set(PRACTICE_QUESTIONS.map(q => q.t))].filter(t => !seen.has(t));
     const pool = new Map(), add = q => q && pool.size < 20 && pool.set(String(q.id), q);
     shuffle(Mist.list()).slice(0, 8).forEach(add);
-    const fromTopics = ts => shuffle(QS.filter(q => ts.includes(q.t)));
-    fromTopics(W.slice(0, 3)).forEach(add); fromTopics(unseen.slice(0, 3)).forEach(add); shuffle(QS).forEach(add);
+    const fromTopics = ts => shuffle(PRACTICE_QUESTIONS.filter(q => ts.includes(q.t)));
+    fromTopics(W.slice(0, 3)).forEach(add); fromTopics(unseen.slice(0, 3)).forEach(add); shuffle(PRACTICE_QUESTIONS).forEach(add);
     Test.st = { mode: "smart", list: shuffle([...pool.values()]), i: 0, ok: 0, err: 0, done: false }; clearInterval(Test.timer); scrollTo(0, 0); Test.render();
   },
 };
@@ -730,7 +731,6 @@ const Tickets = {
       <div class="card"><h3>${ic("badge-check")} O'tilgan biletlar: ${done} / ${TICKETS.length}</h3><div class="pb2"><i style="width:${done / Math.max(1, TICKETS.length) * 100}%"></i></div></div>
       <div class="tgrid">${TICKETS.map((t, n) => { const r = this.res[n];
         return `<button class="tk ${r ? (r[1] ? "ok" : "no") : ""}" onclick="Tickets.start(${n})"><b>${n + 1}</b><small>${r ? `${r[0]}/${t.length}` : `${t.length} savol`}</small></button>`; }).join("")}</div>
-      <p>Manba <a class="noalif" href="${PDF_SOURCE}" target="_blank" rel="noopener">Complex Programmer</a></p>
       <button class="btn ghost" onclick="home()">Orqaga</button>`;
   },
   start(n) {
@@ -1065,8 +1065,9 @@ const Test = {
   // mashq: mavzu tanlanadi, har safar 20 ta savol; imtihon: barcha savollardan tasodifiy 20 ta
   start(mode, topic) {
     if (mode === "exam") return this.startExam(shuffle(PDF_QUESTIONS.filter(q => !q.missingImage)).slice(0, EXAM_QUESTIONS));
-    if (mode === "practice" && topic === undefined && QS.length > 20) return this.topics();
-    const pool = topic ? QS.filter(q => q.t === topic) : QS;
+    if (mode === "practice" && topic === undefined && PRACTICE_QUESTIONS.length > 20) return this.topics();
+    const pool = topic ? PRACTICE_QUESTIONS.filter(q => q.t === topic) : PRACTICE_QUESTIONS;
+    if (!pool.length) return toast("Savollar yuklanmadi. Qayta urinib ko'ring.");
     this.st = { mode, topic, list: shuffle(pool).slice(0, 20), i: 0, ok: 0, err: 0, done: false };
     clearInterval(this.timer);
     this.render();
@@ -1084,11 +1085,11 @@ const Test = {
     scrollTo(0, 0);
   },
   topics() {
-    const m = new Map(); QS.forEach(q => m.set(q.t, (m.get(q.t) || 0) + 1));
+    const m = new Map(); PRACTICE_QUESTIONS.forEach(q => m.set(q.t, (m.get(q.t) || 0) + 1));
     const items = [...m].sort((a, b) => b[1] - a[1]); this.T = items.map(x => x[0]);
     app.innerHTML = `<h1>Mavzu bo'yicha test</h1>
-      <p>Mavzuni tanlang. Har safar 20 ta savol tasodifiy tartibda beriladi, har biriga izoh va YHQ'dagi asl matn ko'rsatiladi.</p>
-      <button class="tile" onclick="Test.start('practice', '')">${ib("shuffle", "#7c3aed")}<div><b>Aralash — barcha mavzular</b><span>${QS.length} ta savol</span></div></button>
+      <p>Mavzuni tanlang. Har safar shu mavzudan 20 tagacha savol aralash tartibda beriladi.</p>
+      <button class="tile" onclick="Test.start('practice', '')">${ib("shuffle", "#7c3aed")}<div><b>Aralash — barcha mavzular</b><span>${PRACTICE_QUESTIONS.length} ta savol</span></div></button>
       ${items.map(([t, n], i) => `<button class="opt" onclick="Test.start('practice', Test.T[${i}])">${esc(t)} <small style="opacity:.6">· ${n} ta</small></button>`).join("")}
       <button class="btn ghost" onclick="home()">Orqaga</button>`;
   },
