@@ -43,11 +43,13 @@ Avtodrom **IIV vazirining 2024-yil 18-yanvardagi 27-son buyrug'i** bilan tasdiql
 | Qism | Bepul | To'liq versiya |
 |---|---|---|
 | Avtodrom | ✅ | ✅ |
-| Mavzuli mashq | Tanlangan savollar | 1 184 ta savol, 68 mavzu |
+| Mavzuli mashq | Avtotest savollari va tanlangan izohli savollar | Avtotest savollari va barcha 1 184 ta izohli savol |
 | Avtotest biletlari (139 bilet, 1 383 savol) | ✅ | ✅ |
 | Nazariy imtihon mashqi (20 ta savol, 25 daqiqa, 18 ta to'g'ri javob) | ✅ | ✅ |
 
 Avtotest biletlari 2026-yil 18-oktabrdagi PDF tartibida beriladi. Manba faylidagi 903 ta rasm bog'lanishi saqlangan. PDF'da rasmi chiqmagan 24 ta savol biletlar ichida belgilangan. Tasodifiy nazariy imtihon rasmi to'liq bo'lgan va matnli savollardan tuziladi. [Complex Programmer PDF](https://complexprogrammer.uz/media/avtotest/avtotest-savollar-javoblar-uz.pdf)
+
+Import qilingan 1 383 ta savol mavzuli testlarda 30 ta mavzu bo'yicha ishlanadi. Avtotest savollari bepul va Premium hisoblarda ochiq.
 
 - To'lov **Telegram Stars** orqali qabul qilinadi (narx: `.env` dagi `PRICE_STARS`).
 - To'lov foydalanuvchining Telegram akkauntiga bog'lanadi. Havolani boshqa odamga yuborsa ham, u odam to'lamagan bo'lsa, to'liq versiya ochilmaydi.

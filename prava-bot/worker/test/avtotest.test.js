@@ -47,3 +47,14 @@ test('every illustrated question refers to an unmodified imported JPEG', () => {
     assert.equal(createHash('sha256').update(jpg).digest('hex'), match[1], path);
   }
 });
+
+test('the imported questions have topics for practice and analysis', () => {
+  const questions = tickets.flat();
+  const topics = new Set(questions.map(q => q.t));
+  assert.equal(topics.size, 30);
+  assert.ok(!topics.has('Avtotest biletlari'));
+  const byId = new Map(questions.map(q => [q.id, q.t]));
+  assert.equal(byId.get('CP-001-05'), 'Svetofor va tartibga soluvchi ishoralari');
+  assert.equal(byId.get('CP-001-09'), 'Birinchi yordam');
+  assert.equal(byId.get('CP-095-06'), "To'xtash va to'xtab turish");
+});
