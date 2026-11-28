@@ -727,7 +727,7 @@ const Tickets = {
   show() {
     if (!TICKETS.length) return toast("Biletlar yuklanmadi. Ilovani qayta ochib ko'ring.");
     const done = Object.values(this.res).filter(r => r[1]).length;
-    app.innerHTML = `<h1>Avtotest biletlari</h1><p>${PDF_QUESTIONS.length} ta bepul savol PDF'dagi tartibda beriladi.</p>
+    app.innerHTML = `<h1>Avtotest biletlari</h1><p>${PDF_QUESTIONS.length} ta bepul savol</p>
       <div class="card"><h3>${ic("badge-check")} O'tilgan biletlar: ${done} / ${TICKETS.length}</h3><div class="pb2"><i style="width:${done / Math.max(1, TICKETS.length) * 100}%"></i></div></div>
       <div class="tgrid">${TICKETS.map((t, n) => { const r = this.res[n];
         return `<button class="tk ${r ? (r[1] ? "ok" : "no") : ""}" onclick="Tickets.start(${n})"><b>${n + 1}</b><small>${r ? `${r[0]}/${t.length}` : `${t.length} savol`}</small></button>`; }).join("")}</div>
@@ -1129,7 +1129,7 @@ const Test = {
       ${exam ? heading : ""}
       ${q.s ? `<div class="sign zoomable" onclick="Test.zoom(this)">${SIGN[q.s] || ""}</div>` : ""}
       ${q.img ? `<div class="qpic noalif zoomable" onclick="Test.zoom(this)"><img class="pic" src="${q.img}" alt="Savol rasmi" loading="lazy"><span class="zbtn">${ic("search")}</span></div>` : q.pic && window.PIC ? `<div class="qpic noalif zoomable" onclick="Test.zoom(this)">${PIC(q.pic)}<span class="zbtn">${ic("search")}</span></div>` : ""}
-      ${q.missingImage ? "<p>Bu savol rasmi manba PDF'ida yo'q.</p>" : ""}
+      ${q.missingImage ? "<p>Bu savolning rasmi mavjud emas.</p>" : ""}
       ${q.im && window.ROADSIGN ? `<div class="qimg noalif zoomable" onclick="Test.zoom(this)">${q.im.map(k => (k[0] === "S" ? ROADSIGN : ROADMARK)(k.slice(2)) || "").join("")}<span class="zbtn">${ic("search")}</span></div>` : ""}
       ${s.topic ? `<p style="margin:0">${esc(s.topic)}</p>` : ""}
       ${exam ? "" : heading}
