@@ -1374,7 +1374,7 @@ function carSelect() {
       yo'laklar o'lchami tanlangan mashinaning uzunligi va kengligiga qarab hisoblanadi.</p>
     <div class="explain">${ic("list-checks")} <b>Mashqlar:</b> 1) START; 2) piyodalar o'tish joyi; 3) estakada; 4) 90° burilishlar; 5) tor joyda qayrilib olish (boks);
       6) svetoforli chorraha; 7) ilon izi; 8) parallel parkovka; 9) temir yo'l kesishmasi; 10) tezlashish bo'lagi; 11) avariya holatda to'xtash; 12) FINISH.
-      Avtodromda tezlik — 20 km/soatgacha.</div>
+      Avtodromda tezlik — 20 km/soatgacha. Baho: 100 ball, o'tish uchun kamida 70; qo'pol xatoda imtihon to'xtaydi; vaqt — 15 daqiqa.</div>
     ${Object.entries(CARS).map(([id, c]) => `<button class="tile" onclick="Drive.start('${id}')">
       <span class="ic" style="width:34px;height:22px;border-radius:6px;background:#${c.color.toString(16).padStart(6, "0")};border:1px solid #888"></span>
       <div><b>${c.name}${c.model ? " · 3D model" : ""}</b><span>${c.len.toFixed(2)} × ${c.wid.toFixed(2)} m · ${{ sedan: "sedan", hatch: "xetchbek", van: "miniven" }[c.type]}</span></div></button>`).join("")}
@@ -1396,10 +1396,12 @@ function showDriveResult(passed, reason, time, score, log, pass) {
     <div class="card"><h3>${ic("map-pin")} Yurgan yo'lingiz</h3><canvas id="dmap" style="width:100%;border-radius:12px;background:#4a7c3a;display:block;margin-top:8px"></canvas>
       <p style="font-size:13px;margin-top:6px"><span style="color:#38bdf8">━</span> sizning yo'lingiz · <span style="color:#ef4444">●</span> xato qilingan joy (raqami ro'yxatdagidek)</p></div>
     <div class="card"><h3>${ic("list-checks")} Xatolaringiz</h3>
-      ${log.length ? log.map((x, k) => `<div class="rrow"><span class="n">${k + 1}</span><span class="nm" style="font-weight:600;font-size:14px">${esc(x.why)}</span><span class="xp" style="color:var(--bad)">−${x.p}</span></div>`).join("")
+      ${log.length ? log.map((x, k) => `<div class="rrow"><span class="n">${k + 1}</span><span class="nm" style="font-weight:600;font-size:14px">${esc(x.why)}</span><span class="xp" style="color:var(--bad);white-space:nowrap">${x.gross ? "qo'pol" : "−" + x.p}</span></div>`).join("")
         : `<p>Birorta ham xato yo'q — a'lo!</p>`}</div>
-    <div class="card"><h3>${ic("info")} Ball qanday hisoblanadi?</h3><p>100 balldan boshlanadi. Jiddiy xato (qizil chiroq, piyodaga yo'l bermaslik, STOP, kech tormoz) — −20,
-      o'rtacha (povorotnik, kamar, to'xtamaslik) — −10, yengil (bordyurga tegish, tezlik) — −5. O'tish uchun kamida ${pass} ball kerak.</p></div>
+    <div class="card"><h3>${ic("info")} Ball qanday hisoblanadi?</h3><p>100 balldan boshlanadi. <b>Qo'pol xato</b> (qizil chiroqda o'tish, piyodaga yo'l bermaslik, boks yoki parkovka mashqini bajarmaslik, yo'ldan chiqib ketish) — imtihon darhol to'xtaydi.
+      Jiddiy xato (temir yo'l oldida STOP'da to'xtamaslik, avariya signalida kech tormoz yoki to'xtamaslik, qarama-qarshi tasmaga chiqish) — −20,
+      o'rtacha (burilish chirog'i, kamar, estakada, tezlashish bo'lagi, finish) — −10, yengil (chiziq yoki bordyurga tegish, 20 km/soatdan oshish) — −5.
+      O'tish uchun kamida ${pass} ball kerak, vaqt — 15 daqiqa.${Drive.result?.practice ? " Alohida mashq faqat yengil xatolar bilan bajarilgan hisoblanadi." : ""}</p></div>
     <button class="btn" onclick="Drive.start()">Qaytadan</button>
     ${Drive.result?.practice ? `<button class="btn ghost" onclick="carSelect()">Boshqa mashq</button>` : ""}
     <button class="btn ghost" onclick="Mist.show()">${ic("notebook-pen")} Xatolar daftari</button>

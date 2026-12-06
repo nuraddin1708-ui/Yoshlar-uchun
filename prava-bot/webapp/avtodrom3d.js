@@ -10,7 +10,7 @@ import { Sky } from "./vendor/jsm/objects/Sky.js";
 // model — 3D fayl (CC-BY-4.0, mualliflar CREDITS.md da), yaw — modelni oldi −z ga qaratish uchun burilish.
 export const CARS = {
   gentra: { name: "Gentra", color: 0x111111, len: 4.515, wid: 1.725, wb: 2.6, acc: 2.9, type: "sedan", model: "gentra", yaw: 0 },
-  cobalt: { name: "Cobalt", color: 0xf4f4f2, len: 4.479, wid: 1.735, wb: 2.62, acc: 3.0, type: "sedan", cabH: 0.52 },
+  cobalt: { name: "Cobalt", color: 0xf4f4f2, len: 4.479, wid: 1.735, wb: 2.62, acc: 3.0, type: "sedan", cabH: 0.6 },   // balandligi 1,514 m
   malibu: { name: "Malibu", color: 0xdcdcdc, len: 4.933, wid: 1.854, wb: 2.829, acc: 3.4, type: "sedan", model: "malibu", yaw: Math.PI },
   spark: { name: "Spark", color: 0xd8262f, len: 3.64, wid: 1.597, wb: 2.375, acc: 2.6, type: "hatch", cabH: 0.6 },
   damas: { name: "Damas", color: 0xfafafa, len: 3.485, wid: 1.4, wb: 1.84, acc: 2.2, type: "van", model: "damas", yaw: -Math.PI / 2 },
@@ -113,7 +113,8 @@ function simpleCar(spec) {
 // "O'quv avtodromiga qo'yiladigan talablar": 3-band (mashqlar ketma-ketligi), 4-ilova 2-bob ("B" toifa o'lchamlari).
 // Sxemalardagi belgilar: V — mashinaning gabarit kengligi, D — gabarit uzunligi, K — g'ildirak koleyasi.
 const PX = 10;              // yer teksturasi: 1 m = 10 piksel
-const MAX_ERR = 3;          // (eski) — endi ball tizimi ishlatiladi
+// baholash (o'yin sharti): 100 balldan boshlanadi, har xato uchun jarima ball ayriladi, 70 dan kam bo'lsa — o'tmadi;
+// qo'pol xato (qizil chiroq, piyodaga yo'l bermaslik, mashqni bajarmaslik, yo'ldan chiqish, vaqt tugashi) — imtihon darhol to'xtaydi
 const PASS_SCORE = 70;
 // alohida mashq ro'yxati va instruktor maslahatlari (YHQ va IIV 27-son buyrug'i talablari asosida)
 const MOD_LIST = [["start", "Harakatni boshlash (START)"], ["zebra", "Piyodalar o'tish joyi"], ["ramp", "Estakada"], ["turn90", "90° burilishlar"],
@@ -131,18 +132,24 @@ const TIPS = {
   park: "O'ng burilish chirog'ini yoqing. Joydan biroz o'tib to'xtang, R ga qo'yib orqa bilan kiring. Chiqishda chap chiroqni yoqing.",
   rail: "STOP belgisida to'xtash chizig'i oldida to'liq to'xtang, keyin o'ting.",
   accel: "Tezlashish bo'lagida tezlikni 20 km/soatdan oshiring, lekin 40 dan oshirmang. Belgigacha yana 20 gacha sekinlashing.",
-  emerg: "Qizil chiroq yonishi bilan darhol tormoz bering — 1 soniya ichida.",
+  emerg: "Qizil chiroq yonishi bilan darhol — 1 soniya ichida — tormoz bering va to'liq to'xtang.",
   finish: "Finish maydonida, 10 metr ichida to'xtang.",
-};      // o'yin sharti: 100 balldan boshlanadi, 70 dan kam bo'lsa — o'tmadi
-// xato og'irligi: jiddiy −20, o'rtacha −10, yengil −5
+};
+// qo'pol xato — imtihon darhol to'xtaydi (ball ayrilmaydi, natija "o'tmadi")
+const GROSS = /qizil ishora|piyodaga yo'l bermadingiz|bajarilmadi/i;
+// boshqa xatolar og'irligi: jiddiy −20, o'rtacha −10, yengil −5
 function penalty(why) {
-  if (/qizil|piyodaga yo'l bermadingiz|kech tormoz|STOP|bajarilmadi/i.test(why)) return 20;
+  if (/STOP|kech tormoz|to'liq to'xtamadingiz|Qarama-qarshi/i.test(why)) return 20;
   if (/Chegara chizig'i|20 km\/soatdan oshmasligi/i.test(why)) return 5;
   return 10;
 }
 const TIME_LIMIT = 900;     // 15 daqiqa
 const STEER = 0.66;         // old g'ildiraklarning eng katta burilish burchagi (≈38°; burilish diametri ≈ 10,5–12 m)
 const KMH = 3.6;
+const GRAV = 9.81;          // m/s²
+const CREEP_A = 1.2;        // D/R da gazsiz "sudralish" tezlanishi joyida (m/s²); tekis yo'lda ≈ 6 km/soat da barqarorlashadi
+const CREEP_V = 2.2;        // sudralish kuchi shu tezlikda (m/s) nolga tushadi
+const BRAKE_MAX = 8;        // tormoz pedali to'liq bosilganda sekinlanish (m/s² ≈ 0,8 g)
 
 // lokal koordinatalar: f = {x, z, h} — nuqta va yo'nalish; u — o'ngga, v — oldinga (metr)
 const L2W = (f, u, v) => [f.x + Math.cos(f.h) * u + Math.sin(f.h) * v, f.z + Math.sin(f.h) * u - Math.cos(f.h) * v];
@@ -160,6 +167,10 @@ function signTexture(type) {
     const cv = document.createElement("canvas"); cv.width = cv.height = 256; const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
     fetch(`belgilar/${file}.svg`).then(r => r.ok ? r.text() : Promise.reject()).then(t => {
       if (num) t = t.replace(/>\s*50\s*</, `>${num}<`);
+      if (code === "1.13" || code === "1.14") t = t.replace(/>\s*12%\s*</, ">16%<");   // estakada qiyaligi 16 % (13-band)
+      // SVG da faqat viewBox bor: o'lcham berilmasa, brauzer 300×150 deb olib, belgini kichraytiradi
+      const vb = t.match(/viewBox="\s*[-\d.]+[\s,]+[-\d.]+[\s,]+([\d.]+)[\s,]+([\d.]+)/);
+      if (vb && !/<svg[^>]*\swidth=/.test(t)) t = t.replace("<svg", `<svg width="${vb[1] * 4}" height="${vb[2] * 4}"`);
       const img = new Image(); img.onload = () => { const g = cv.getContext("2d"), iw = img.naturalWidth || 256, ih = img.naturalHeight || 256, k = Math.min(256 / iw, 256 / ih);
         g.clearRect(0, 0, 256, 256); g.drawImage(img, (256 - iw * k) / 2, (256 - ih * k) / 2, iw * k, ih * k); tex.needsUpdate = true; };
       img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(t);
@@ -213,19 +224,30 @@ function makeCourse(spec) {
   const box = (g, w, h, d, x, y, z, m) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); g.add(b); return b; };
   const poleMat = mat(0x9aa3a8), backMat = mat(0xb0b5b8);
   // belgi: lokal (u, v) nuqtada, kelayotgan haydovchiga qaragan; back=true — teskari yo'nalishga
-  const sign = (f, u, v, types, back = false) => {
+  // orqa tomoni — belgi shaklidagi kulrang tunuka (uchburchak, sakkizburchak, doira yoki kvadrat)
+  const backGeo = t => { const c = t.split("-")[0];
+    if (c === "1.3.1") return null;
+    if (c[0] === "1") return new THREE.CircleGeometry(0.385, 3, Math.PI / 2).translate(0, -0.11, 0);
+    if (c === "2.5") return new THREE.CircleGeometry(0.34, 8, Math.PI / 8);
+    if (c[0] === "3" || c[0] === "4") return new THREE.CircleGeometry(0.34, 24);
+    return new THREE.PlaneGeometry(0.68, 0.68); };
+  // rear — ikki tomonlama belgining orqa yuzidagi belgilar (qarama-qarshi yo'nalish uchun)
+  const sign = (f, u, v, types, back = false, rear = null) => {
     const g = grp(f), s = new THREE.Group(); s.position.set(u, 0, -v); if (back) s.rotation.y = Math.PI; g.add(s);
-    box(s, 0.07, 2.2 + 0.7 * (types.length - 1), 0.07, 0, 1.1 + 0.35 * (types.length - 1), 0, poleMat);
-    types.forEach((t, i) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.7), new THREE.MeshBasicMaterial({ map: signTexture(t), transparent: true }));
-      m.position.set(0, 2.3 + 0.72 * (types.length - 1 - i), 0.05); s.add(m);
-      const bk = new THREE.Mesh(new THREE.PlaneGeometry(0.66, 0.66), backMat); bk.rotation.y = Math.PI; bk.position.set(0, m.position.y, 0.03); s.add(bk); });
+    const top = 2.6 + 0.72 * (types.length - 1);          // ustun yuqori belgining tepasigacha; pastki belgi cheti ≈ 1,95 m
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.038, top, 8), poleMat); pole.position.y = top / 2; s.add(pole);
+    types.forEach((t, i) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.7), new THREE.MeshBasicMaterial({ map: signTexture(t), transparent: true, alphaTest: 0.05 }));
+      m.position.set(0, 2.3 + 0.72 * (types.length - 1 - i), 0.06); s.add(m);
+      const rt = rear?.[i], bg = rt ? new THREE.PlaneGeometry(0.7, 0.7) : backGeo(t); if (!bg) return;
+      const bk = new THREE.Mesh(bg, rt ? new THREE.MeshBasicMaterial({ map: signTexture(rt), transparent: true, alphaTest: 0.05 }) : backMat);
+      bk.rotation.y = Math.PI; bk.position.set(0, m.position.y, rt ? -0.06 : 0.045); s.add(bk); });
     return s;
   };
   // chizish yordamchilari (lokal metrlarda)
   const D_ = {
     bar(c, u0, v0, u1, v1, col) { c.fillStyle = col; c.fillRect(Math.min(u0, u1), Math.min(v0, v1), Math.abs(u1 - u0), Math.abs(v1 - v0)); },
     dashU(c, u0, u1, v, w, col, s = 0.5) { c.fillStyle = col; for (let u = u0; u < u1; u += 2 * s) c.fillRect(u, v - w / 2, Math.min(s, u1 - u), w); },
-    dashV(c, u, v0, v1, w, col, s = 0.5) { c.fillStyle = col; for (let v = v0; v < v1; v += 2 * s) c.fillRect(u - w / 2, v, w, Math.min(s, v1 - v)); },
+    dashV(c, u, v0, v1, w, col, s = 0.5, gap = s) { c.fillStyle = col; for (let v = v0; v < v1; v += s + gap) c.fillRect(u - w / 2, v, w, Math.min(s, v1 - v)); },
     zebra(c, u0, u1, v0, v1) { c.fillStyle = "#f4f4f4"; for (let u = u0 + 0.25; u < u1 - 0.3; u += 1.0) c.fillRect(u, v0, 0.5, v1 - v0); },  // 1.14.1
     zebraU(c, u0, u1, v0, v1) { c.fillStyle = "#f4f4f4"; for (let v = v0 + 0.25; v < v1 - 0.3; v += 1.0) c.fillRect(u0, v, u1 - u0, 0.5); },
     text(c, s, u, v, h, col = "#fff", rot = 0) { c.save(); c.translate(u, v); c.scale(1 / 40, -1 / 40); c.rotate(rot); c.fillStyle = col;
@@ -236,13 +258,14 @@ function makeCourse(spec) {
   // ikki tomonlama yo'l: chapda qarama-qarshi harakat tasmasi, o'rtada 1.5 uzuq chiziq; mashq maydonchalari o'zgarmaydi
   const two = [];
   const twoWay = (f, v0, v1, zone = 0) => { rect(f, -RW * 1.5, -RW / 2, v0, v1, zone); two.push({ f, v0, v1 });
-    paint(f, c => D_.dashV(c, -RW / 2, v0 + 0.5, v1 - 0.5, 0.12, WHT, 1.0)); };
+    paint(f, c => D_.dashV(c, -RW / 2, v0 + 0.5, v1 - 0.5, 0.1, WHT, 1.0, 3.0)); };   // 1.5: shtrix 1 m, oraliq 3 m (1:3), eni 0,1 m
   // 1.18 yo'nalish strelkasi (oldinga): har ikki tasmada, harakat yo'nalishiga qarab
   const laneArrow = (f, u, v, back = false) => paint(f, c => { c.save(); c.translate(u, v); if (back) c.rotate(Math.PI); c.fillStyle = WHT;
     c.fillRect(-0.09, -1.4, 0.18, 2.0); c.beginPath(); c.moveTo(0, 1.4); c.lineTo(-0.45, 0.55); c.lineTo(0.45, 0.55); c.closePath(); c.fill(); c.restore(); });
-  const arrows = (f, v0, v1) => { const L = v1 - v0; if (L < 5) return; const n = Math.max(1, Math.floor(L / 14));
-    for (let i = 0; i < n; i++) { const v = v0 + L * (i + 0.5) / n; laneArrow(f, 0, v); laneArrow(f, -RW, v, true); } };
-  const road = (len, zone = 0) => { const f = P; rect(f, -RW / 2, RW / 2, 0, len, zone); twoWay(f, 0, len, zone); arrows(f, 0, len); pts(f, [[0, len]]); P = adv(f, 0, len); return f; };
+  const arrows = (f, v0, v1, tw = true) => { const L = v1 - v0; if (L < 5) return; const n = Math.max(1, Math.floor(L / 14));
+    for (let i = 0; i < n; i++) { const v = v0 + L * (i + 0.5) / n; laneArrow(f, 0, v); if (tw) laneArrow(f, -RW, v, true); } };
+  // tw=false — bir tasmali mashq maydonchalari orasidagi qisqa ulanish: alohida 4–8 m li "qarama-qarshi tasma" bo'lagi chizilmaydi
+  const road = (len, zone = 0, tw = true) => { const f = P; rect(f, -RW / 2, RW / 2, 0, len, zone); if (tw) twoWay(f, 0, len, zone); arrows(f, 0, len, tw); pts(f, [[0, len]]); P = adv(f, 0, len); return f; };
   const exitAt = (o, fe) => { o.fe = fe; return o; };
 
   // 1. Harakatni boshlash (START) — 2-bob 7–10-bandlar
@@ -251,28 +274,34 @@ function makeCourse(spec) {
     sign(f, RW / 2 + 0.8, 10, ["3.24-20"]);
     pts(f, [[0, 0], [0, 12]]); P = adv(f, 0, 12);
     exitAt(M({ id: "start", name: "Harakatni boshlash (START)", tick(d) {   // YHQ 45-band: harakatni boshlashdan oldin ishora
-      const st = this.st; if (d.ctl.sigL) st.sig = true;
+      const st = this.st; if (d.ctl.sigL) st.sigT = d.t;
       if (!st.moved && Math.abs(d.car.v) > 0.3) { st.moved = true;
         if (!d.ctl.belt) { d.beltErr = true; d.err("9-band: harakatni boshlashdan oldin xavfsizlik kamarini taqmadingiz"); if (!d.run) return; }
-        if (!st.sig) d.err("45-band: harakatni boshlashdan oldin chap burilish chirog'ini yoqmadingiz"); }
+        // ishora qo'zg'alish paytida yoniq bo'lishi kerak (yoqib-o'chirib qo'yish hisoblanmaydi; 2 s — o'zi o'chib qolgan holat uchun)
+        if (!(st.sigT != null && d.t - st.sigT < 2)) d.err("45-band: harakatni boshlashdan oldin chap burilish chirog'ini yoqmadingiz"); }
     } }), P); }
 
   // 2. Piyodalar o'tish joyi — 14-band (5.16 belgilari, 1.14.1 chizig'i)
   { const f = P; rect(f, -RW / 2, RW / 2, 0, 10);
     paint(f, c => D_.zebra(c, -RW / 2, RW / 2, 4, 7));
-    sign(f, RW / 2 + 0.8, 4, ["5.16"]); sign(f, -RW / 2 - 0.8, 4, ["5.16"]);
+    // 5.16.1 — o'ngda, o'tish joyining yaqin chegarasida; 5.16.2 — chapda, uzoq chegarasida (ikkalasi ham kelayotgan haydovchiga qaragan)
+    sign(f, RW / 2 + 0.8, 4, ["5.16.1"]); sign(f, -RW / 2 - 0.8, 7, ["5.16.2"]);
     const g = grp(f), ped = new THREE.Group();
     const cloth = mat(0x1e88e5), skin = mat(0xd7a679), dark = mat(0x333333);
     box(ped, 0.42, 0.62, 0.26, 0, 1.18, 0, cloth); const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 10), skin); head.position.y = 1.62; ped.add(head);
     const legs = [-0.1, 0.1].map(x => { const l = box(ped, 0.14, 0.86, 0.16, x, 0.43, 0, dark); l.geometry.translate(0, -0.43, 0); l.position.y = 0.86; return l; });
     ped.position.set(-RW / 2 - 2, 0, -5.5); ped.rotation.y = -Math.PI / 2; g.add(ped);
     pts(f, [[0, 10]]); P = adv(f, 0, 10);
-    exitAt(M({ id: "zebra", name: "Piyodalar o'tish joyi", ped, f, tick(d, dt) {
-      const st = this.st, fr = W2L(f, ...d.front()), rr = W2L(f, ...d.rear());
-      if (!st.go && fr[1] > -7) st.go = true;
-      if (st.go && ped.position.x < RW / 2 + 2) { ped.position.x += 1.3 * dt; st.ph = (st.ph || 0) + dt * 7; legs[0].rotation.x = Math.sin(st.ph) * 0.5; legs[1].rotation.x = -Math.sin(st.ph) * 0.5; }
-      const onRoad = ped.position.x > -RW / 2 - 0.3 && ped.position.x < RW / 2 + 0.3;
-      if (onRoad && fr[1] > 4 && rr[1] < 7 && !st.err) { st.err = true; d.err("Piyodalar o'tish joyida piyodaga yo'l bermadingiz"); }
+    // piyoda mashina o'tish joyidan 7 m oldinda bo'lganda yura boshlaydi (oldingi mashq paytida ham — ahead)
+    const walk = (st, d, dt) => {
+      if (!st.go && W2L(f, ...d.front())[1] > -3) st.go = true;
+      if (st.go && ped.position.x < RW / 2 + 2) { ped.position.x += 1.3 * dt; st.ph = (st.ph || 0) + dt * 7; legs[0].rotation.x = Math.sin(st.ph) * 0.5; legs[1].rotation.x = -Math.sin(st.ph) * 0.5; } };
+    exitAt(M({ id: "zebra", name: "Piyodalar o'tish joyi", ped, f, ahead(d, dt) { walk(this.st, d, dt); }, tick(d, dt) {
+      const st = this.st, fr = W2L(f, ...d.front()), rr = W2L(f, ...d.rear()); walk(st, d, dt);
+      // YHQ 109-band: piyoda yo'lda (yoki unga qadam qo'yayotgan) paytda o'tish joyiga kirish — yo'l bermaslik
+      const px = ped.position.x, onRoad = st.go && px > -RW / 2 - 0.8 && px < RW / 2 + 0.3, onZ = fr[1] > 4 && rr[1] < 7;
+      if (onZ && !st.onZ && onRoad && !st.err) { st.err = true; d.err("Piyodalar o'tish joyida piyodaga yo'l bermadingiz"); }
+      st.onZ = onZ;
     } }), P); }
 
   // 3. To'xtash va tik balandlikka ko'tarilish (estakada) — 11–13-bandlar
@@ -282,8 +311,8 @@ function makeCourse(spec) {
     const hAt = v => v <= v0 ? 0 : v <= v1 ? (v - v0) * s : v <= v2 ? H : v <= v3 ? (v3 - v) * s : 0;
     ramps.push({ f, hw: RW / 2 + 0.1, v0, v3, hAt });
     const g = grp(f), conc = mat(0xb9b3a8), bar = mat(0xd84315), wbar = mat(0xf5f5f5);
-    const slab = (va, vb, ha, hb) => { const len = Math.hypot(vb - va, hb - ha), m = box(g, RW, 0.14, len, 0, (ha + hb) / 2 - 0.07, -(va + vb) / 2, conc); m.rotation.x = Math.atan2(hb - ha, vb - va); return m; };
-    slab(v0, v1, 0, H); slab(v1, v2, H, H); slab(v2, v3, H, 0);
+    // estakada — yaxlit beton tana (havoda osilgan plita emas); usti hAt() bilan bir xil, eni to'siqlarning tashqi chetigacha
+    g.add(prism([[-v0, 0], [-v1, H], [-v2, H], [-v3, 0]], RW + 0.8, conc));
     // himoya to'siqlari: balandligi 0,5 m, qalinligi 0,3 m (12-band), chiziqdan 0,1 m nari (6-band)
     for (const sx of [-1, 1]) for (const [va, vb, ha, hb] of [[v0 - 1, v0, 0, 0], [v0, v1, 0, H], [v1, v2, H, H], [v2, v3, H, 0], [v3, v3 + 1, 0, 0]]) {
       const len = Math.hypot(vb - va, hb - ha), n = Math.max(1, Math.round(len / 1));
@@ -296,13 +325,14 @@ function makeCourse(spec) {
     exitAt(M({ id: "ramp", name: "Estakada (tik balandlikda to'xtab, joyidan qo'zg'alish)", line: L0, f, tick(d, dt) {
       const st = this.st, fv = W2L(f, ...d.front())[1], cvv = W2L(f, d.car.x, d.car.z)[1];
       if (st.stop == null) {
-        if (Math.abs(d.car.v) < 0.05 && fv <= L0 && fv >= L0 - 2.0 && cvv > v0) { st.t = (st.t || 0) + dt; if (st.t > 0.5) { st.stop = cvv; d.say("✅ To'xtadingiz. Endi orqaga ketmasdan joyidan qo'zg'aling"); } }
-        else st.t = 0;
+        if (d.stopFor(st, "t", fv <= L0 && fv >= L0 - 2.0 && cvv > v0, dt, 0.5)) { st.stop = st.top = cvv; d.say("✅ To'xtadingiz. Endi orqaga ketmasdan joyidan qo'zg'aling"); }
         if (fv > L0 + 0.05 && !st.miss) { st.miss = true; d.err("Estakadada to'xtash chizig'i oldida to'xtamadingiz"); }
-      } else if (!st.roll && st.stop - cvv > 0.3) { st.roll = true; d.err("Estakadada orqaga ketib qoldingiz (0,3 m dan ko'p)"); }
+      } else {   // orqaga ketish — to'xtagandan keyingi eng oldingi holatdan, qiyalikda (cho'qqidan pastga tushguncha) o'lchanadi
+        st.top = Math.max(st.top, cvv);
+        if (!st.roll && cvv < v2 && st.top - cvv > 0.3) { st.roll = true; d.err("Estakadada orqaga ketib qoldingiz (0,3 m dan ko'p)"); } }
     } }), P); }
 
-  road(6);
+  road(6, 0, false);
   // 4. 90 gradus burchak ostida burilishlar ("B" toifa sxemasi: 11,5 m, R 1 m, yo'lak 2÷2,5·V) — 15-band
   { const f = P, T = 11.5;
     rect(f, -W / 2, W / 2, 0, D + W, 1); rect(f, W / 2 - T, W / 2, D, D + W, 1); rect(f, W / 2 - T, W / 2 - T + W, D, 2 * D + W, 1);
@@ -314,7 +344,7 @@ function makeCourse(spec) {
     P = adv(f, cu, 2 * D + W);
     exitAt(M({ id: "turn90", name: "90 gradus burchak ostida burilishlar", f, T }), P); }
 
-  road(6);
+  road(6, 0, false);
   // 5–6. Boks va chorraha. Chorraha: burilish radiusi > 4,0 m, 1.12 chizig'i 0,4 m, piyodalar o'tish joyi — 19-band
   const La = 12, Lw = 22, Lb = 12, Rx = 4.5;
   const X = P;
@@ -328,9 +358,14 @@ function makeCourse(spec) {
       D_.bar(c, -RW / 2, stopS, RW / 2, stopS + 0.4, WHT); D_.bar(c, -RW / 2, stopN - 0.4, RW / 2, stopN, WHT); });
     // svetoforlar: shimolga va janubga harakat uchun bitta faza
     const mkLight = (u, v, back) => { const g = grp(f), s = new THREE.Group(); s.position.set(u, 0, -v); if (back) s.rotation.y = Math.PI; g.add(s);
-      box(s, 0.1, 2.4, 0.1, 0, 1.2, 0, poleMat); box(s, 0.36, 0.95, 0.24, 0, 2.75, 0, mat(0x222222));
+      const dark = mat(0x1c1c1c);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 2.3, 10), poleMat); pole.position.y = 1.15; s.add(pole);
+      box(s, 0.32, 1.0, 0.22, 0, 2.75, 0, dark);                                   // korpus
+      box(s, 0.6, 1.24, 0.015, 0, 2.75, -0.12, mat(0xf2f2f2)); box(s, 0.54, 1.18, 0.02, 0, 2.75, -0.115, dark);   // oq hoshiyali qora ekran
       const lamps = [0xff2a2a, 0xffc400, 0x22dd55].map((col, i) => { const m = new THREE.MeshStandardMaterial({ color: 0x333333, emissive: col, emissiveIntensity: 0.05 });
-        const l = new THREE.Mesh(new THREE.SphereGeometry(0.11, 14, 10), m); l.position.set(0, 3.05 - i * 0.3, 0.13); s.add(l); return m; });
+        const y = 3.05 - i * 0.3, l = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.02, 20).rotateX(Math.PI / 2), m); l.position.set(0, y, 0.115); s.add(l);
+        const hood = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.115, 0.16, 12, 1, true, Math.PI / 2, Math.PI).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x1c1c1c, side: THREE.DoubleSide }));
+        hood.position.set(0, y, 0.19); s.add(hood); return m; });                // linza va soyabon (kozirek)
       return lamps; };
     const lampsS = mkLight(RW / 2 + 0.7, stopS, false), lampsN = mkLight(-RW / 2 - 0.7, stopN, true);
     const off = Math.random() * 20;
@@ -339,6 +374,7 @@ function makeCourse(spec) {
     lights.push(L);
     // sharq tomoni berk: 3.1 "Kirish taqiqlangan"
     const gs = grp(f); for (let i = 0; i < 4; i++) box(gs, 0.25, 0.8, RW / 4 - 0.05, RW / 2 + 5.7, 0.4, -(sq0 + RW / 8 + i * RW / 4), i % 2 ? mat(0xffffff) : mat(0xd32f2f));
+    sign(adv(f, RW / 2 + 5.7, sq0, Math.PI / 2), 0.9, -0.5, ["3.1"]);   // sharqqa buriladiganga qaragan, o'ng tomonda
     pts(f, [[0, sq1 + Lb]], {});
     M({ id: "cross1", hide: true, name: "Chorraha", msg: "Chorrahadan to'g'riga o'tib, boksga boring (svetoforga e'tibor bering)", fe: adv(f, 0, sq1 + Lb), tick(d) {
       if (W2L(f, d.car.x, d.car.z)[0] < -RW / 2 - 2) d.end(false, "Marshrutdan chetga chiqdingiz: avval boks mashqini bajaring");
@@ -357,7 +393,7 @@ function makeCourse(spec) {
     M({ id: "box", name: "Tor joyda qayrilib olish (boksga orqa bilan kirish)", fe, f, Hb, Lmax, ctrl, boxV: [D, D + W], tick(d) {
       const st = this.st, rc = d.rearCorners().map(([x, z]) => W2L(f, x, z));
       if (!st.ok && rc.every(([u, v]) => u <= ctrl && v > D && v < D + W)) { st.ok = true; d.say("✅ Boksga kirdingiz. Endi chiqib, chorrahaga qayting"); }
-      if (W2L(fe, d.car.x, d.car.z)[1] > 0.5) { if (!st.ok) return d.end(false, "Boksga kirish mashqi bajarilmadi"); this.done = true; }
+      if (W2L(fe, d.car.x, d.car.z)[1] > 0.5) { if (!st.ok) return d.err("Boksga kirish mashqi bajarilmadi"); this.done = true; }   // qo'pol xato — xaritada belgilanadi
     }, custom: true });
   }
 
@@ -369,7 +405,7 @@ function makeCourse(spec) {
     M({ id: "cross2", name: "Harakat tartibga solingan chorraha (o'ngga burilish)", fe, tick(d) {
       const st = this.st, [cu, cv] = W2L(f, d.car.x, d.car.z);
       if (cv < sq0 - 2) return d.end(false, "Chorrahada o'ngga burilish kerak edi (marshrut)");
-      if (d.ctl.sigR && cv > sq0) st.sig = true;                      // YHQ 45-band: burilishdan oldin ishora
+      if (d.ctl.sigR && W2L(f, ...d.front())[1] > sq1) st.sig = true;   // YHQ 45, 46-band: ishora chorrahaga kirishdan (burilishdan) oldin
       if (!st.chk && cu < -RW / 2 - 0.5) { st.chk = true; if (!st.sig) d.err("45-band: o'ngga burilishdan oldin o'ng burilish chirog'ini yoqmadingiz"); }
     } });
     P = fe;
@@ -378,7 +414,7 @@ function makeCourse(spec) {
   { const f = P, R = 8; ann(f, -R, 0, R - RW / 2, R + RW / 2, 0, Math.PI / 2);
     const arc = []; for (let i = 1; i <= 8; i++) { const a = i / 8 * Math.PI / 2; arc.push([-R + R * Math.cos(a), R * Math.sin(a)]); } pts(f, arc);
     P = adv(f, -R, R, -Math.PI / 2); M({ id: "bend", hide: true, name: "Yo'l", fe: P }); }
-  road(8);
+  road(8, 0, false);
 
   // 7. Ilon izi ("B" toifa: tashqi radius 7,65 m, 135° yoylar, yo'lak 2÷2,5·V) — 16-band
   { const f = P, Rc = 7.65 - W / 2, k = Math.SQRT1_2, c2u = -Rc - 2 * Rc * k, c2v = 2 * Rc * k;
@@ -394,7 +430,7 @@ function makeCourse(spec) {
     pts(f, arc, { spd: 3 });
     P = adv(f, c2u - Rc, c2v);
     exitAt(M({ id: "snake", name: "Ilon izi" }), P); }
-  road(6);
+  road(6, 0, false);
 
   // 8. Orqaga harakatlanib parallel to'xtash ("B": cho'ntak uzunligi 1,8÷2,2·D, chuqurligi ≥ V+1) — 18-band
   { const f = P, Lp = 2.0 * D, Dp = V + 1, a = 3, Lt = a + Lp + D + 4, edge = RW / 2 + Dp, ctrlD = 0.4 * K;
@@ -403,7 +439,7 @@ function makeCourse(spec) {
     sign(f, edge + 0.7, a, ["5.15"]);
     pts(f, [[0, Lt]]);
     P = adv(f, 0, Lt);
-    M({ id: "park", name: "Orqaga harakatlanib parallel to'xtash (parkovka)", fe: P, f, a, Lp, edge, ctrlD, tick(d) {
+    M({ id: "park", name: "Orqaga harakatlanib parallel to'xtash (parkovka)", fe: P, f, a, Lp, edge, ctrlD, tick(d, dt) {
       const st = this.st, cs = d.corners().map(([x, z]) => W2L(f, x, z)), dh = angDiff(d.car.h, f.h);
       const inside = cs.every(([u, v]) => u > RW / 2 && u < edge && v > a && v < a + Lp);
       // YHQ 45-band: to'xtash joyiga kirishdan (to'xtashdan) oldin o'ng, chiqishdan (harakatni boshlashdan) oldin chap ishora
@@ -411,7 +447,7 @@ function makeCourse(spec) {
       if (!st.chkIn && cs.some(([u, v]) => u > RW / 2 + 0.2 && v > a && v < a + Lp)) { st.chkIn = true; if (!st.sigIn) d.err("45-band: to'xtash joyiga kirishdan oldin o'ng burilish chirog'ini yoqmadingiz"); }
       if (st.ok && d.ctl.sigL) st.sigOut = true;
       if (st.ok && !st.chkOut && cs.every(([u]) => u < RW / 2)) { st.chkOut = true; if (!st.sigOut) d.err("45-band: to'xtash joyidan chiqishdan oldin chap burilish chirog'ini yoqmadingiz"); }
-      if (!st.ok && inside && Math.abs(d.car.v) < 0.05 && Math.abs(dh) < 0.12) {
+      if (!st.ok && d.stopFor(st, "t", inside && Math.abs(dh) < 0.12, dt, 0.5)) {   // butunlay cho'ntak ichida, to'g'ri, to'liq to'xtagan
         const gap = edge - Math.max(...cs.map(c => c[0]));
         if (gap <= ctrlD) { st.ok = true; d.say("✅ Parkovka bajarildi. Endi yo'lga chiqib, davom eting"); }
         else if (!st.hint) { st.hint = true; d.say("Mashinani bordyurga yaqinroq (nazorat chizig'idan o'tib) qo'ying"); }
@@ -422,33 +458,43 @@ function makeCourse(spec) {
   road(4);
 
   // 9. Tartibga solinmagan temir yo'l kesishmasi — 20-band (1.12 chizig'i kesishmadan ≥ 2,0 m oldin; 1.2, 1.3.1, 2.5 belgilari)
-  { const f = P, sl = 6, r1 = sl + 0.4 + 2.5, gauge = 1.52;
-    rect(f, -RW / 2, RW / 2, 0, 16);
-    paint(f, c => { D_.bar(c, -RW / 2, sl, RW / 2, sl + 0.4, WHT); D_.bar(c, -RW / 2 - 1, r1 - 0.8, RW / 2 + 1, r1 + gauge + 0.8, "#6d6a63"); });
-    const g = grp(f), steel = mat(0x8d8d8d), wood = mat(0x5d4037);
-    for (const rv of [r1, r1 + gauge]) box(g, RW + 8, 0.12, 0.08, 0, 0.06, -rv, steel);
-    for (let u = -RW / 2 - 4; u <= RW / 2 + 4; u += 0.6) box(g, 0.25, 0.05, gauge + 1.0, u, 0.025, -(r1 + gauge / 2), wood);
+  { const f = P, sl = 6, r1 = sl + 0.4 + 2.5, gauge = 1.52, r2 = r1 + gauge + 0.073;   // 1520 mm — rels kallaklarining ichki qirralari orasidagi masofa (kallak eni ≈ 73 mm)
+    rect(f, -RW / 2, RW / 2, 0, 16); twoWay(f, 0, 16);
+    const uL = -1.5 * RW - 1, uR = RW / 2 + 1, ext = 3.5;          // kesishma qoplamasi yo'ldan 1 m keng; undan keyin 3,5 m izi ko'rinadi (daraxtlar 5 m dan nari)
+    paint(f, c => { D_.bar(c, -RW / 2, sl, RW / 2, sl + 0.4, WHT);
+      for (const [a, b] of [[uL - ext, uL], [uR, uR + ext]]) D_.bar(c, a, r1 - 1.3, b, r2 + 1.3, "#7a736a");   // shag'al (ballast)
+      D_.bar(c, uL, r1 - 0.8, uR, r2 + 0.8, "#6d6a63");                                                     // kesishma qoplamasi
+      D_.bar(c, uL, r1 + 0.036, uR, r1 + 0.11, "#2b2b2b"); D_.bar(c, uL, r2 - 0.11, uR, r2 - 0.036, "#2b2b2b"); });   // gardish tirqishlari
+    const g = grp(f), steel = new THREE.MeshStandardMaterial({ color: 0x9a9a9a, metalness: 0.6, roughness: 0.4 }), conc = mat(0x9e9e98);
+    for (const rv of [r1, r2]) {
+      box(g, uR - uL, 0.015, 0.073, (uL + uR) / 2, 0.0125, -rv, steel);                                   // qoplama ichida — u bilan bir tekis
+      for (const [a, b] of [[uL - ext, uL], [uR, uR + ext]]) box(g, b - a, 0.065, 0.073, (a + b) / 2, 0.0375, -rv, steel); }   // shpallar ustida
+    { const us = []; for (const [a, b] of [[uL - ext, uL], [uR, uR + ext]]) for (let u = a + 0.3; u < b - 0.1; u += 0.55) us.push(u);
+      const sim = new THREE.InstancedMesh(new THREE.BoxGeometry(0.25, 0.03, 2.7), conc, us.length), mm = new THREE.Matrix4();   // temir-beton shpallar
+      us.forEach((u, i) => sim.setMatrixAt(i, mm.makeTranslation(u, 0.02, -(r1 + r2) / 2))); g.add(sim); }
     sign(f, RW / 2 + 0.8, 0.5, ["1.2"]); sign(f, RW / 2 + 0.8, sl + 0.4, ["1.3.1", "2.5"]);
     pts(f, [[0, sl - 0.3]], { stopFront: sl - 0.3, hold: 1.2 }); pts(f, [[0, 16]]); P = adv(f, 0, 16);
-    exitAt(M({ id: "rail", name: "Temir yo'l kesishmasi (tartibga solinmagan)", f, sl, tick(d) {
+    exitAt(M({ id: "rail", name: "Temir yo'l kesishmasi (tartibga solinmagan)", f, sl, tick(d, dt) {
       const st = this.st, fv = W2L(f, ...d.front())[1];
-      if (!st.ok && Math.abs(d.car.v) < 0.05 && fv <= sl && fv >= sl - 3) { st.ok = true; d.say("✅ To'xtadingiz. Poyezd yo'qligiga ishonch hosil qilib, o'ting"); }
+      // YHQ 119-band, 2.5 belgisi: chiziq oldida to'liq to'xtash (≥ 1 s)
+      if (!st.ok && d.stopFor(st, "t", fv <= sl && fv >= sl - 3, dt, 1.0)) { st.ok = true; d.say("✅ To'xtadingiz. Poyezd yo'qligiga ishonch hosil qilib, o'ting"); }
       if (!st.ok && !st.miss && fv > sl + 0.05) { st.miss = true; d.err("2.5 \"STOP\" belgisi: to'xtash chizig'i oldida to'xtamadingiz"); }
     } }), P); }
   road(4);
 
   // 10. Tezlashish bo'lagi — 21-band (buyruqda "4.6", amaldagi YHQ 1-ilovasida "Eng kam tezlik" — 4.7: "20", 3.24 "40", oxirida 3.24 "20"; kamida 40 m)
   { const f = P, z0 = 2, z1 = 42;
-    rect(f, -RW / 2, RW / 2, 0, 50);
+    rect(f, -RW / 2, RW / 2, 0, 50); twoWay(f, 0, 50);
     sign(f, RW / 2 + 0.8, z0, ["4.7-20", "3.24-40"]); sign(f, RW / 2 + 0.8, z1, ["3.24-20"]);
     pts(f, [[0, z0 + 1]], {}); pts(f, [[0, z1 - 14]], { spd: 8.5 }); pts(f, [[0, 50]], { spd: 5 });
     P = adv(f, 0, 50);
-    exitAt(M({ id: "accel", name: "Tezlashish bo'lagi", fast(d) { const fv = W2L(f, ...d.front())[1]; return fv > z0 && fv < z1; }, tick(d) {
+    exitAt(M({ id: "accel", name: "Tezlashish bo'lagi", fast(d) { const fv = W2L(f, ...d.front())[1]; return fv > z0 && (fv < z1 || !this.st.end); }, tick(d) {
       const st = this.st, fv = W2L(f, ...d.front())[1], kmh = Math.abs(d.car.v) * KMH;
       if (fv > z0 && fv < z1) { st.max = Math.max(st.max || 0, kmh); if (kmh > 40.5 && !st.over) { st.over = true; d.err("3.24: tezlik 40 km/soatdan oshdi"); } }
       if (fv >= z1 && !st.end) { st.end = true;
         if ((st.max || 0) < 20) d.err("4.7: eng kam tezlikka (20 km/soat) erishmadingiz");
-        else if (kmh > 20.5) d.err("3.24: belgigacha 20 km/soatgacha sekinlashmadingiz"); else d.say("✅ Tezlashish bo'lagi bajarildi"); }
+        else if (kmh > 20.5) { d.speeding = true; d.err("3.24: belgigacha 20 km/soatgacha sekinlashmadingiz"); }   // umumiy 20 km/soat xatosi bilan ikki marta emas
+        else d.say("✅ Tezlashish bo'lagi bajarildi"); }
     } }), P); }
   road(6);
 
@@ -464,22 +510,24 @@ function makeCourse(spec) {
       if (!st.trig && fv > 6 && (kmh >= 15 || fv > 24)) { st.trig = true; st.t0 = d.t; lampM.emissiveIntensity = 3; d.say("🛑 XAVF! Zudlik bilan to'xtang!");
         window.Telegram?.WebApp?.HapticFeedback?.notificationOccurred("error");
         if (kmh < 15) { st.slow = true; d.err("Avariya mashqi uchun tezlik kamida 15 km/soat bo'lishi kerak"); } }
-      if (st.trig && !st.react && d.brakeV > 0.3) st.react = true;
-      if (st.trig && !st.react && !st.late && d.t - st.t0 > 1.0) { st.late = true; d.err("Avariya signalida kech tormoz berdingiz (1 soniyadan ko'p)"); }
-      if (st.trig && !st.ok && Math.abs(d.car.v) < 0.05) { st.ok = true; lampM.emissiveIntensity = 0.05; d.say("✅ To'xtadingiz. Finishga boring"); }
+      if (st.trig && !st.react && d.brakeV > 0.2) st.react = true;   // pedal bosilsa bas (eng yengil bosish 0,25)
+      if (st.trig && !st.react && !st.late && d.t - st.t0 > 1.0) { st.late = true; d.err("Avariya signalida kech tormoz berdingiz (1 soniyadan ko'p)"); if (!d.run) return; }
+      if (st.trig && !st.ok && d.stopFor(st, "t", true, dt, 0.5)) { st.ok = true; lampM.emissiveIntensity = 0.05; d.say("✅ To'xtadingiz. Finishga boring"); }
+      // tormozni bosib, to'xtamasdan davom etish — aylanib o'tish yo'li yopiladi
+      if (st.trig && !st.ok && !st.nostop && W2L(f, d.car.x, d.car.z)[1] > 33) { st.nostop = true; lampM.emissiveIntensity = 0.05; d.err("Avariya signalida to'liq to'xtamadingiz"); if (!d.run) return; }
       d.alarmOn = st.trig && !st.ok;
     } }), P); }
   road(4);
 
   // 12. Harakatni yakunlash (FINISH) — 23-band (finish maydoni kamida 10 m, keyin to'xtab turish joyi)
   { const f = P, fl = 2, fz = fl + 0.4 + 10;
-    rect(f, -RW / 2, RW / 2, 0, fz + 5); rect(f, RW / 2, RW / 2 + 3, fz + 0.5, fz + 5);
+    rect(f, -RW / 2, RW / 2, 0, fz + 5); twoWay(f, 0, fz + 5); rect(f, RW / 2, RW / 2 + 3, fz + 0.5, fz + 5);
     paint(f, c => { D_.bar(c, -RW / 2, fl, RW / 2, fl + 0.4, WHT); D_.dashU(c, -RW / 2, RW / 2, fz, 0.15, YEL); D_.text(c, "FINISH", -RW / 2 - 1.9, fl + 1.2, 0.8, WHT, -Math.PI / 2);
       D_.text(c, "P", RW / 2 + 1.5, fz + 2.7, 1.6, WHT); });
     pts(f, [[0, fl + 0.4 + D / 2 + 3]], { stopCenter: fl + 0.4 + D / 2 + 3 });
-    M({ id: "finish", name: "Harakatni yakunlash (FINISH)", f, fl, custom: true, tick(d) {
+    M({ id: "finish", name: "Harakatni yakunlash (FINISH)", f, fl, custom: true, tick(d, dt) {
       const st = this.st, rv = Math.min(...d.rearCorners().map(([x, z]) => W2L(f, x, z)[1])), fv = W2L(f, ...d.front())[1];
-      if (rv > fl + 0.4 && Math.abs(d.car.v) < 0.05) return d.end(true);
+      if (d.stopFor(st, "t", rv > fl + 0.4, dt, 0.5)) return d.end(true);   // FINISH chizig'idan to'liq o'tib, to'liq to'xtash
       if (fv > fz && !st.over) { st.over = true; d.err("Finish maydonida (10 m) to'xtamadingiz"); }
     } });
   }
@@ -570,8 +618,9 @@ function makeCourse(spec) {
     for (let i = 6; i < path.length; i += 9) { const a = path[i], b = path[Math.min(i + 1, path.length - 1)], dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz) || 1;
       const ox = a.x - dz / L * (RW / 2 + 1.6), oz = a.z + dx / L * (RW / 2 + 1.6);
       if (nearRoad(ox, oz, 1)) continue;
-      box(root, 0.14, 6, 0.14, ox, 3, oz, pm); const arm = box(root, 0.08, 0.08, 1.4, ox, 5.95, oz, pm); arm.rotation.y = Math.atan2(-dz, dx) + Math.PI / 2;
-      const lamp = box(root, 0.5, 0.12, 0.25, ox + dz / L * 1.2, 5.88, oz - dx / L * 1.2, lm); lamp.rotation.y = arm.rotation.y; } }
+      // kronshteyn ustundan yo'l tomonga (dz, −dx) yo'nalishida chiqadi, chiroq uning uchida
+      box(root, 0.14, 6, 0.14, ox, 3, oz, pm); const arm = box(root, 0.08, 0.08, 1.3, ox + dz / L * 0.65, 5.95, oz - dx / L * 0.65, pm); arm.rotation.y = Math.atan2(dz, -dx);
+      const lamp = box(root, 0.25, 0.12, 0.5, ox + dz / L * 1.2, 5.88, oz - dx / L * 1.2, lm); lamp.rotation.y = arm.rotation.y; } }
   // soyalar
   root.traverse(o => { if (o.isMesh && o !== ground) { o.castShadow = true; o.receiveShadow = true; } });
   ground.receiveShadow = true;
@@ -596,8 +645,9 @@ function buildWorld(scene) {
   g.fillStyle = "#5f9a45"; g.fillRect(0, 0, 256, 256);
   for (let i = 0; i < 9000; i++) { const v = Math.random(); g.fillStyle = v < 0.5 ? "rgba(40,90,30,0.35)" : v < 0.85 ? "rgba(120,170,80,0.3)" : "rgba(150,140,80,0.25)"; g.fillRect(Math.random() * 256, Math.random() * 256, 2, 2); }
   const gt = new THREE.CanvasTexture(gc); gt.wrapS = gt.wrapT = THREE.RepeatWrapping; gt.repeat.set(220, 220); gt.colorSpace = THREE.SRGBColorSpace; gt.anisotropy = 8;
-  const grass = new THREE.Mesh(new THREE.PlaneGeometry(1200, 1200), new THREE.MeshStandardMaterial({ map: gt, roughness: 1 }));
-  grass.rotation.x = -Math.PI / 2; grass.position.y = -0.01; grass.receiveShadow = true; scene.add(grass);
+  // polygonOffset: uzoqdan avtodrom yer teksturasi (y = 0,005) bilan miltillamasligi uchun (z-fighting)
+  const grass = new THREE.Mesh(new THREE.PlaneGeometry(1200, 1200), new THREE.MeshStandardMaterial({ map: gt, roughness: 1, polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 4 }));
+  grass.rotation.x = -Math.PI / 2; grass.position.y = -0.03; grass.receiveShadow = true; scene.add(grass);
   // o'quv binosi va bayroq (yo'llardan sharqda)
   const bld = new THREE.Group(); bld.position.set(22, 0, -12); scene.add(bld);
   const wall = new THREE.Mesh(new THREE.BoxGeometry(9, 7, 20), new THREE.MeshStandardMaterial({ color: 0xf1ede4 })); wall.position.y = 3.5; bld.add(wall);
@@ -605,9 +655,15 @@ function buildWorld(scene) {
   const glass = new THREE.MeshStandardMaterial({ color: 0x5d88a8, roughness: 0.15, metalness: 0.4 });
   for (let fl = 0; fl < 2; fl++) for (let k = 0; k < 6; k++) { const w = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.4, 2), glass); w.position.set(-4.52, 1.8 + fl * 3, -7.5 + k * 3); bld.add(w); }
   bld.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
-  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 9), new THREE.MeshStandardMaterial({ color: 0xcfd8dc })); pole.position.set(12, 4.5, 4); pole.castShadow = true; scene.add(pole);
-  [0x1eb4e6, 0xffffff, 0x1eb53a].forEach((c, i) => { const f = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.4, 0.02), new THREE.MeshStandardMaterial({ color: c, side: THREE.DoubleSide }));
-    f.position.set(12.95, 8.6 - i * 0.42, 4); scene.add(f); });
+  // bayroq ustuni panjara (x ≈ 12) ichida; O'zbekiston bayrog'i 1:2, ko'k-oq-yashil, qizil hoshiyalar, oy va 12 yulduz
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 9), new THREE.MeshStandardMaterial({ color: 0xcfd8dc })); pole.position.set(9.5, 4.5, 4); pole.castShadow = true; scene.add(pole);
+  { const fc = document.createElement("canvas"); fc.width = 128; fc.height = 64; const q = fc.getContext("2d");
+    [["#0099b5", 0, 20], ["#ce1126", 20, 2], ["#ffffff", 22, 20], ["#ce1126", 42, 2], ["#1eb53a", 44, 20]].forEach(([c, y, h]) => { q.fillStyle = c; q.fillRect(0, y, 128, h); });
+    q.fillStyle = "#fff"; q.beginPath(); q.arc(16, 10, 7, 0, 7); q.fill(); q.fillStyle = "#0099b5"; q.beginPath(); q.arc(19, 10, 6.2, 0, 7); q.fill();
+    q.fillStyle = "#fff"; [[3, 4], [4, 9.5], [5, 15]].forEach(([n, y]) => { for (let i = 0; i < n; i++) { q.beginPath(); q.arc(46 - i * 5.2, y, 1.3, 0, 7); q.fill(); } });
+    const ftx = new THREE.CanvasTexture(fc); ftx.colorSpace = THREE.SRGBColorSpace;
+    const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 0.9), new THREE.MeshStandardMaterial({ map: ftx, side: THREE.DoubleSide }));
+    flag.position.set(9.5 + 0.07 + 0.9, 8.5, 4); flag.castShadow = true; scene.add(flag); }
   // yo'l harakati xodimi — start oldida, yo'ldan tashqarida (bezak)
   loadModel("police").then(src => {
     const o = src.clone(true), piv = new THREE.Group(); piv.add(o);
@@ -626,6 +682,7 @@ const Sound = {
   ctx: null, on: true,
   init() {
     try { const s = localStorage.getItem("snd"); if (s !== null) this.on = s === "1"; } catch (e) {}
+    clearTimeout(this.susT);   // oldingi chiqishdagi "suspend" yangi o'yinni o'chirib qo'ymasin
     if (this.ctx) { this.ctx.resume?.(); return; }
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
     const x = this.ctx = new AC();
@@ -666,7 +723,9 @@ const Sound = {
     o.type = "sine"; o.frequency.value = 1400; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.18, t + 0.01);
     g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18); o.connect(g).connect(this.master); o.start(); o.stop(t + 0.2);
   },
-  silence() { if (this.ctx) { this.eng.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05); this.horn(false); } },
+  // chiqishda: dvigatel ovozi so'nadi, keyin kontekst to'xtatiladi (ossillyatorlar fonda protsessorni band qilmasin)
+  silence() { if (this.ctx) { this.eng.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05); this.horn(false);
+    clearTimeout(this.susT); this.susT = setTimeout(() => this.ctx.suspend?.(), 400); } },
 };
 
 // ---------- O'YIN ----------
@@ -697,6 +756,18 @@ const Drive = {
     this.hud = new THREE.Scene(); this.hudCam = new THREE.OrthographicCamera(0, 1, 1, 0, -1, 1);
     this.mirrors.forEach(m => this.hud.add(m.frame, m.glass));
     addEventListener("resize", () => { this.resize(); this.checkOrient(); });
+    // (init bir marta chaqiriladi — quyidagi tinglovchilar qayta start'da ko'paymaydi)
+    // fokus yo'qolsa (boshqa ilova, qo'ng'iroq) — klaviatura/pedal "yopishib" qolmasin, signal o'chsin
+    const release = () => { this.keys = {}; Object.assign(this.ctl, { gas: 0, brake: 0, touch: false }); if (this.ctl.horn) this.horn(false); };
+    addEventListener("blur", release);
+    // fonga o'tganda ovoz to'xtaydi, qaytganda (o'yin davom etsa) yana yoqiladi
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) { release(); Sound.ctx?.suspend?.(); }
+      else if (this.run) { Sound.ctx?.resume?.(); this.last = performance.now(); }
+    });
+    // iOS/Telegram: AudioContext faqat foydalanuvchi teginishida yoqiladi (start() kutishdan keyin yaratiladi)
+    const wake = () => { if (this.run && Sound.ctx && Sound.ctx.state !== "running") Sound.ctx.resume?.(); };
+    addEventListener("pointerdown", wake, true); addEventListener("keydown", wake, true);
   },
   // yuklanish ekrani: og'ir qurilishdan oldin ko'rsatiladi, birinchi kadrlar chizilgach yo'qoladi
   loading(p) { const el = ui("gLoad"); if (!el) return; if (p === false) return el.classList.remove("on");
@@ -704,9 +775,11 @@ const Drive = {
   // faqat gorizontal rejim: tik holatda o'girish so'raladi va harakat to'xtatib turiladi
   checkOrient() {
     const tik = innerHeight > innerWidth, el = ui("gRot"); if (!el) return;
-    el.classList.toggle("on", tik && ui("game").style.display === "block");
+    const inGame = ui("game").style.display === "block";
+    el.classList.toggle("on", tik && inGame);
     const tw = window.Telegram?.WebApp;
-    if (!tik && tw) { try { if (tw.isVersionAtLeast?.("8.0")) { tw.isFullscreen || tw.requestFullscreen?.(); tw.lockOrientation?.(); } } catch (e) {} }
+    // to'liq ekran va qulf faqat avtodromda (boshqa sahifalarda burilganda emas)
+    if (!tik && tw && inGame) { try { if (tw.isVersionAtLeast?.("8.0")) { tw.isFullscreen || tw.requestFullscreen?.(); tw.lockOrientation?.(); } } catch (e) {} }
   },
   async start(carId) {
     if (carId) this.carId = carId;
@@ -721,7 +794,10 @@ const Drive = {
     const spec = CARS[this.carId];
     if (this.course) { this.scene.remove(this.course.root); this.course.root.traverse(o => { o.geometry?.dispose(); o.material?.map?.dispose?.(); }); }
     this.course = makeCourse(spec); this.scene.add(this.course.root);
-    if (this.carObj) this.scene.remove(this.carObj);
+    // eski mashina va kapotni GPU xotirasidan bo'shatish (qayta start'larda xotira to'planib qolmasin)
+    const free = obj => obj?.traverse(q => { q.geometry?.dispose(); [].concat(q.material || []).forEach(mt => mt.dispose()); });
+    if (this.carObj) { this.scene.remove(this.carObj); free(this.carObj); free(this.carObj.placeholder); }
+    if (this.hood) free(this.hood);
     this.carObj = carMesh(spec); this.scene.add(this.carObj); this.spec = spec;
     this.carObj.traverse(o => { if (o.isMesh) o.castShadow = true; });
     // burilish chiroqlari (povorotnik): oldi, orqasi va yon oynacha yonida — miltillaydi
@@ -749,7 +825,9 @@ const Drive = {
     const C = this.course, o = this.opts || {}; let s0 = C.start, mi = 0; this.target = null;
     if (o.only) { const k = C.mods.findIndex(m => m.id === o.only);
       if (k >= 0) { this.target = k; mi = k > 1 && C.mods[k - 1].hide ? k - 1 : k;
-        const prev = C.mods[mi - 1]; if (prev && prev.fe) s0 = { ...adv(prev.fe, 0, spec.len / 2 + 0.6), h: prev.fe.h }; } }
+        // piyodalar o'tish joyi mashq boshidan 4 m da — mashina o'tish joyi ustida paydo bo'lmasin: START yo'lida, 5 m oldinda qo'yiladi
+        const dv = C.mods[mi].id === "zebra" ? -(spec.len / 2 + 5) : spec.len / 2 + 0.6;
+        const prev = C.mods[mi - 1]; if (prev && prev.fe) s0 = { ...adv(prev.fe, 0, dv), h: prev.fe.h }; } }
     // instruktor rejimi: yo'nalish chizig'i (yashil tasma)
     if (this.guide) { this.scene.remove(this.guide); this.guide.geometry.dispose(); this.guide = null; }
     if (false && o.instr && C.path.length > 1) {   // yashil chiziq o'rniga yo'lda 1.18 strelkalar va belgilar
@@ -764,7 +842,7 @@ const Drive = {
     }
     this.car = { x: s0.x, z: s0.z, h: s0.h, v: 0, steer: 0, y: 0 };
     Object.assign(this.ctl, { wheel: 0, touch: false, gas: 0, brake: 0, gear: "P", sigL: false, sigR: false, hazard: false, horn: false, cancel: false, belt: false });
-    Object.assign(this, { t: 0, pen: 0, mi: 0, log: [], edge: false, edgeT: 0, speeding: false, alarmOn: false, prevFv: null, result: null, keys: {}, blink: 0, frame: 0, beltErr: false, chime: 0, score: 100 });
+    Object.assign(this, { t: 0, pen: 0, mi: 0, log: [], edge: false, edgeT: 0, speeding: false, alarmOn: false, prevFv: null, result: null, keys: {}, blink: 0, frame: 0, beltErr: false, chime: 0, score: 100, oppOn: false });
     this.mi = mi; this.track = []; this.trackT = 0; this.syncScore(); this.buildMap();
     if (this.target !== null && mi > 0) { this.ctl.belt = true; const mk = MOD_LIST.findIndex(([id]) => id === C.mods[this.target].id), cm = C.mods[mi];
       this.say(`Mashq: ${C.mods[this.target].name}. ${o.instr ? TIPS[cm.id] || "" : "Uzatmani D ga qo'yib, boshlang."}`, 8,
@@ -808,15 +886,17 @@ const Drive = {
     this.mapImg = { cv, S };
   },
   drawMap() {
-    const m = ui("mmap"); if (!m || !this.mapImg) return; const g = m.getContext("2d"), r = devicePixelRatio || 1, w = m.clientWidth * r, h = m.clientHeight * r;
-    if (m.width !== w || m.height !== h) { m.width = w; m.height = h; }
+    const m = ui("mmap"); if (!m || !this.mapImg) return; const g = m.getContext("2d"), r = devicePixelRatio || 1, w = Math.round(m.clientWidth * r), h = Math.round(m.clientHeight * r);
+    if (!w || !h) return;                                            // xarita yashirin
+    if (m.width !== w || m.height !== h) { m.width = w; m.height = h; }   // butun son — har kadrda canvas qayta yaratilmasin
     const { cv, S } = this.mapImg, B = this.course.bounds, c = this.car, span = 100, k = w / span;   // ~70 m ko'rinadi
     g.fillStyle = "#2e5434"; g.fillRect(0, 0, w, h);
     const sx = (c.x - B.X0) * S - span * S / 2, sy = (c.z - B.Z0) * S - span * S / 2 * h / w;
     g.imageSmoothingEnabled = true; g.drawImage(cv, sx, sy, span * S, span * S * h / w, 0, 0, w, h);
     const [fx, fz] = this.fwd(); g.save(); g.translate(w / 2, h / 2); g.rotate(Math.atan2(fz, fx) + Math.PI / 2);
     const a = 2.4 * k, b = 1.2 * k; g.fillStyle = "#38bdf8"; g.strokeStyle = "#fff"; g.lineWidth = 2 * r;
-    g.beginPath(); g.roundRect(-b, -a, 2 * b, 2 * a, b * 0.6); g.fill(); g.stroke();
+    g.beginPath(); if (g.roundRect) g.roundRect(-b, -a, 2 * b, 2 * a, b * 0.6); else g.rect(-b, -a, 2 * b, 2 * a);   // eski WebView (Safari < 16) da roundRect yo'q
+    g.fill(); g.stroke();
     g.fillStyle = "#fff"; g.beginPath(); g.moveTo(0, -a - 3 * r); g.lineTo(-b * 0.7, -a + b); g.lineTo(b * 0.7, -a + b); g.closePath(); g.fill(); g.restore();
   },
   toggleSound() { const on = Sound.toggle(); ui("bSnd").innerHTML = window.ic(on ? "volume-2" : "volume-x"); window.Voice?.set(on); },
@@ -834,7 +914,8 @@ const Drive = {
   horn(on) { this.ctl.horn = on; Sound.horn(on); },
   belt() {
     const c = this.ctl; c.belt = !c.belt; Sound.click(false); haptic(c.belt ? "impact" : "sel", "medium");
-    if (!c.belt && Math.abs(this.car.v) > 0.3 && !this.beltErr) { this.beltErr = true; this.err("9-band: harakat vaqtida xavfsizlik kamarini yechdingiz"); }
+    if (c.belt) this.beltErr = false;   // taqildi — keyingi yechish yangi xato hisoblanadi
+    else if (Math.abs(this.car.v) > 0.3 && !this.beltErr) { this.beltErr = true; this.err("9-band: harakat vaqtida xavfsizlik kamarini yechdingiz"); }
     this.syncUI();
   },
   syncUI() {
@@ -848,15 +929,28 @@ const Drive = {
   },
   say(t, sec = 4, voice) { const m = ui("hMsg"); m.textContent = t; m.style.display = "block"; this.msgT = sec; window.Voice?.say(voice || t); },
   err(why) {
-    const p = penalty(why); this.pen += 1; this.score -= p; this.log.push({ why, p, x: this.car.x, z: this.car.z });
+    if (!this.run) return;
+    const gross = GROSS.test(why), p = gross ? 0 : penalty(why);
+    this.pen += 1; this.score -= p; this.log.push({ why, p, gross, x: this.car.x, z: this.car.z });
+    if (gross) { this.say(`⛔ ${why} — qo'pol xato`, 5, ["Xato.", why]); haptic("note", "error"); return this.end(false, `Qo'pol xato: ${why}`); }
     this.say(`⚠️ ${why} (−${p} ball)`, 5, ["Xato.", why, `Minus ${p} ball.`]);
     haptic("note", "warning"); this.syncScore();
     if (this.score < PASS_SCORE) this.end(false, `Ball ${PASS_SCORE} dan kam bo'lib qoldi`);
   },
+  // to'liq to'xtash: |v| < 0.1 m/s kamida sec soniya (cond bajarilib turganda); qisqa "tegib o'tish" hisoblanmaydi
+  stopFor(st, key, cond, dt, sec = 0.5) { st[key] = cond && Math.abs(this.car.v) < 0.1 ? (st[key] || 0) + dt : 0; return st[key] >= sec; },
+  // chegara nazorati uchun mashina konturi: burchaklar + yon tomonlar bo'ylab har ≤ 0,75 m da nuqta (ichki burchak/yoydan "kesib o'tish" ham sezilsin)
+  outline() {
+    const c = this.car, [fx, fz] = this.fwd(), rx = -fz, rz = fx, L = this.spec.len / 2, W = this.spec.wid / 2, n = Math.ceil(2 * L / 0.75), p = [];
+    for (let i = 0; i <= n; i++) { const a = -L + 2 * L * i / n; for (const b of [W, -W]) p.push([c.x + fx * a + rx * b, c.z + fz * a + rz * b]); }
+    for (const a of [L, -L]) p.push([c.x + fx * a, c.z + fz * a]);
+    return p;
+  },
   syncScore() { const h = ui("hPen"); if (h) { h.textContent = `Ball: ${this.score}`; h.style.color = this.score >= 90 ? "#7dff9c" : this.score >= PASS_SCORE ? "#ffd54f" : "#ff6b6b"; } },
   loop(now, gen) {
     if (!this.run || gen !== this.gen) return;
-    const dt = Math.min(0.05, (now - this.last) / 1000); this.last = now;
+    // rAF vaqti performance.now() dan biroz oldin bo'lishi mumkin — manfiy dt bo'lmasin; uzun pauzadan keyin (fon, sekin kadr) 50 ms bilan cheklanadi
+    const dt = Math.max(0, Math.min(0.05, (now - this.last) / 1000)); this.last = Math.max(this.last, now);
     if (!ui("gRot")?.classList.contains("on")) { this.update(dt); if (!this.run) return; }   // tik holatda — pauza
     this.render(dt);
     requestAnimationFrame(t => this.loop(t, gen));
@@ -886,27 +980,39 @@ const Drive = {
     if ((ctl.sigL && ctl.wheel < -200) || (ctl.sigR && ctl.wheel > 200)) ctl.cancel = true;
     if (ctl.cancel && Math.abs(ctl.wheel) < 40) { ctl.sigL = ctl.sigR = false; ctl.cancel = false; this.syncUI(); }
     // --- fizika: avtomat uzatma, tormoz, qiyalik ---
-    const [fx, fz] = this.fwd();
-    const hF = C.height(c.x + fx * s.wb / 2, c.z + fz * s.wb / 2), hR = C.height(c.x - fx * s.wb / 2, c.z - fz * s.wb / 2);
-    const slope = Math.atan2(hF - hR, s.wb);                 // >0 — tepaga qarab turibdi
+    // Kichik qadamlarda (≤ 8 ms) hisoblanadi: natija kadr tezligiga bog'liq emas va tez yurganda bordyurdan "sakrab" o'tib ketmaydi.
     const dir = ctl.gear === "D" ? 1 : ctl.gear === "R" ? -1 : 0;
-    let a = 0;
-    if (dir) {
-      const vd = c.v * dir, vmax = dir > 0 ? 14 : 4;
-      if (gasV > 0.02) a += dir * s.acc * gasV * Math.max(0, 1 - vd / vmax) * (vd < 0 ? 1.5 : 1);
-      else if (brakeV < 0.05) a += vd < (dir > 0 ? 1.4 : 1.1) ? dir * 0.9 : -dir * 0.5;   // "sudralish" va dvigatel bilan tormozlash
+    const axleH = () => { const [ux, uz] = this.fwd(), b = s.wb / 2; return [C.height(c.x + ux * b, c.z + uz * b), C.height(c.x - ux * b, c.z - uz * b)]; };
+    const offN = () => { let n = 0; for (const [x, z] of this.corners()) if (!C.drivable(x, z)) n++; return n; };
+    const nSub = Math.max(1, Math.ceil(dt / 0.008)), hs = dt / nSub;
+    let nOff = offN(), offAny = nOff > 0, offCenter = false;
+    for (let i = 0; i < nSub; i++) {
+      const [hF0, hR0] = axleH(), dh = hF0 - hR0, sinS = dh / Math.hypot(s.wb, dh);   // >0 — tepaga qarab turibdi
+      let a = -GRAV * sinS;                                                             // qiyalik: g·sin θ
+      if (dir) {
+        const vd = c.v * dir;
+        a += dir * CREEP_A * Math.max(0, 1 - vd / CREEP_V);                           // "sudralish" (gidrotransformator)
+        if (gasV > 0.02) a += dir * s.acc * gasV * Math.max(0, 1 - vd / (dir > 0 ? 14 : 4));
+        else if (vd > CREEP_V) a -= dir * 0.4 * Math.min(1, (vd - CREEP_V) / 1.5);    // dvigatel bilan tormozlash
+      }
+      if (ctl.gear === "P") c.v = 0;                                                  // P — uzatma qulflangan
+      else {
+        c.v += a * hs;
+        // tormoz, dumalash qarshiligi va bordyur/o't — ishqalanish: tezlikni faqat nolgacha kamaytiradi (to'xtaganda titramaydi, qiyalikda ushlab turadi)
+        const res = BRAKE_MAX * brakeV + 0.25 + nOff * 0.8;
+        c.v -= Math.sign(c.v) * Math.min(Math.abs(c.v), res * hs);
+      }
+      // velosiped modeli: orqa o'q yon tomonga sirpanmaydi, mashina orqa o'q atrofida buriladi (ω = v·tan δ / L)
+      const [fx0, fz0] = this.fwd(), rx = c.x - fx0 * s.wb / 2 + fx0 * c.v * hs, rz = c.z - fz0 * s.wb / 2 + fz0 * c.v * hs;
+      c.h += (c.v / s.wb) * Math.tan(c.steer) * hs;
+      c.x = rx + Math.sin(c.h) * s.wb / 2; c.z = rz - Math.cos(c.h) * s.wb / 2;
+      // bordyurga urilish: yangi burchak chiziqdan chiqsa, zarba tezlikni pasaytiradi
+      const n2 = offN(); if (n2 > nOff && Math.abs(c.v) > 0.5) c.v *= 0.5;
+      nOff = n2; if (n2) offAny = true; if (!C.drivable(c.x, c.z)) offCenter = true;
     }
-    c.v += a * dt;
-    if (brakeV > 0) c.v -= Math.sign(c.v) * Math.min(Math.abs(c.v), 8 * brakeV * dt);
-    c.v -= Math.sign(c.v) * Math.min(Math.abs(c.v), 0.25 * dt);                       // dumalash qarshiligi
-    const hold = ctl.gear === "P" || (brakeV > 0.3 && gasV < 0.05 && Math.abs(c.v) < 0.15);
-    if (hold) c.v = 0; else c.v -= 9.8 * Math.sin(slope) * dt * 0.75;                  // qiyalikda orqaga ketish
-    // velosiped modeli: orqa o'q yon tomonga sirpanmaydi, mashina orqa o'q atrofida buriladi
-    const rx = c.x - fx * s.wb / 2 + fx * c.v * dt, rz = c.z - fz * s.wb / 2 + fz * c.v * dt;
-    c.h += (c.v / s.wb) * Math.tan(c.steer) * dt;
-    c.x = rx + Math.sin(c.h) * s.wb / 2; c.z = rz - Math.cos(c.h) * s.wb / 2;
-    c.y = (hF + hR) / 2; c.pitch = slope;
-    this.gasV = gasV; this.brakeV = brakeV;
+    const [hF, hR] = axleH(), [fx, fz] = this.fwd();
+    c.y = (hF + hR) / 2; c.pitch = Math.atan2(hF - hR, s.wb);
+    this.gasV = gasV; this.brakeV = brakeV; this.offAny = offAny; this.offCenter = offCenter;
     // ovoz: dvigatel aylanishlari (avtomat qutining 3 pog'onasi)
     const av = Math.abs(c.v), steps = [0, 4.5, 9, 14], gi = Math.min(2, steps.findIndex((x, i) => av < steps[i + 1]) < 0 ? 2 : steps.findIndex((x, i) => av < steps[i + 1]));
     const rpm = dir ? 800 + (av - steps[gi]) / (steps[gi + 1] - steps[gi]) * 2400 + gasV * 600 : 800 + gasV * 3200;
@@ -914,8 +1020,8 @@ const Drive = {
     this.blink += dt; const on = (this.blink % 0.8) < 0.4;
     if ((ctl.sigL || ctl.sigR || ctl.hazard) && on !== this.blinkOn) Sound.click(on); this.blinkOn = on;
     // yo'ldan chiqish va chegara chizig'ini bosish
-    if (!C.drivable(c.x, c.z)) return this.end(false, "Mashina avtodrom yo'lidan chiqib ketdi");
-    if (this.corners().some(([x, z]) => !C.drivable(x, z))) {
+    if (this.offCenter || !C.drivable(c.x, c.z)) return this.end(false, "Mashina avtodrom yo'lidan chiqib ketdi");
+    if (this.offAny || this.outline().some(([x, z]) => !C.drivable(x, z))) {
       if (!this.edge) { this.edge = true; Sound.thump(); haptic("impact", "heavy"); this.err("Chegara chizig'ini bosdingiz (bordyurga tegdingiz)"); if (!this.run) return; }
       this.edgeT = 0;
     } else if (this.edge && (this.edgeT += dt) > 0.7) this.edge = false;
@@ -926,9 +1032,10 @@ const Drive = {
     // svetofor: qizil ishorada to'xtash chizig'idan o'tish
     const [fxp, fzp] = this.front();
     for (const L of C.lights) {
-      const fv = W2L(L.f, fxp, fzp)[1], pv = this.prevFv?.get(L) ?? fv; (this.prevFv ||= new Map()).set(L, fv);
+      const [fu, fv] = W2L(L.f, fxp, fzp), pv = this.prevFv?.get(L) ?? fv; (this.prevFv ||= new Map()).set(L, fv);
       const p = L.phase(this.t);
-      if (p === "red" && ((pv < L.stopS && fv >= L.stopS) || (pv > L.stopN && fv <= L.stopN))) this.err("Svetoforning qizil ishorasida to'xtash chizig'idan o'tdingiz");
+      // YHQ 31, 41-band: mashinaning eng oldingi nuqtasi to'xtash chizig'ini kesib o'tishi (faqat shu chorrahaning shimol-janub yo'lida)
+      if (p === "red" && Math.abs(fu) < C.RW / 2 + 1 && ((pv < L.stopS && fv >= L.stopS) || (pv > L.stopN && fv <= L.stopN))) this.err("Svetoforning qizil ishorasida to'xtash chizig'idan o'tdingiz");
       if (!this.run) return;
     }
     // mashqlar
@@ -936,6 +1043,9 @@ const Drive = {
     if (kmh < 18) this.speeding = false;
     else if (kmh > 20.5 && !(m.fast && m.fast(this)) && !this.speeding) { this.speeding = true; this.err("Avtodromda tezlik 20 km/soatdan oshmasligi kerak (3.24 belgisi)"); if (!this.run) return; }
     m.tick?.(this, dt); if (!this.run) return;
+    C.mods[this.mi + 1]?.ahead?.(this, dt);          // keyingi mashq oldindan boshlanadigan hodisalar (piyoda)
+    // YHQ 9-band: kamarsiz harakatlanish (to'xtab yechib, keyin yurib ketish ham)
+    if (!ctl.belt && Math.abs(c.v) > 0.3 && !this.beltErr) { this.beltErr = true; this.err("9-band: xavfsizlik kamarini taqmasdan harakatlandingiz"); if (!this.run) return; }
     if ((this.trackT += dt) > 0.25) { this.trackT = 0; if (this.track.length < 8000) this.track.push([c.x, c.z]); }
     if (!m.custom && m.fe && W2L(m.fe, c.x, c.z)[1] > 0) m.done = true;
     if (m.done && this.target !== null && this.mi >= this.target) return this.end(true, "");
@@ -968,15 +1078,17 @@ const Drive = {
     o.position.set(c.x, c.y, c.z); o.rotation.set(0, 0, 0); o.rotateY(-c.h); o.rotateX(c.pitch || 0);
     o.wheels.forEach(w => { if (w.front) w.rotation.y = -c.steer; w.children.forEach(m => m.rotation.x -= c.v * dt / 0.31); });
     o.brake.emissiveIntensity = (this.brakeV || 0) > 0.1 ? 1.4 : 0.05;
-    if (this.hood) { this.hood.position.set(c.x, c.y + 0.86, c.z); this.hood.rotation.set(0, 0, 0); this.hood.rotateY(-c.h); this.hood.rotateX(c.pitch || 0); }
     const [fx, fz] = this.fwd(), rx = -fz, rz = fx, cam = this.camera, P = (f, rr, up) => new THREE.Vector3(c.x + fx * f + rx * rr, c.y + up, c.z + fz * f + rz * rr);
+    // mashinaga bog'langan nuqta (qiyalikda kuzov bilan birga egiladi): kabina ko'zi, kapot, ko'zgular
+    const cp = Math.cos(c.pitch || 0), sp = Math.sin(c.pitch || 0), PB = (f, rr, up) => P(f * cp - up * sp, rr, f * sp + up * cp);
+    if (this.hood) { this.hood.position.copy(PB(0, 0, 0.86)); this.hood.rotation.set(0, 0, 0); this.hood.rotateY(-c.h); this.hood.rotateX(c.pitch || 0); }
     const eyeH = s.type === "van" ? 1.42 : s.type === "hatch" ? 1.2 : 1.14;
     let tp, look;
-    if (this.camMode === 0) { tp = P(-0.25, -0.36, eyeH); look = P(12, -0.36, eyeH - 1.1); cam.fov = 72; }          // haydovchi o'rni (chap tomonda)
+    if (this.camMode === 0) { tp = PB(-0.25, -0.36, eyeH); look = PB(12, -0.36, eyeH - 1.1); cam.fov = 72; }        // haydovchi o'rni (chap tomonda — chap rulli mashina)
     else if (this.camMode === 1) { tp = P(-7, 0, 3.2); look = P(4, 0, 0.8); cam.fov = 60; }
     else { tp = new THREE.Vector3(c.x, c.y + 22, c.z + 0.01); look = new THREE.Vector3(c.x, 0, c.z); cam.fov = 60; }
-    cam.updateProjectionMatrix();
-    if (this.camMode === 0 || this.camMode === 2) cam.position.copy(tp); else cam.position.lerp(tp, Math.min(1, dt * 5));
+    if (cam.fov !== this.camFov) { this.camFov = cam.fov; cam.updateProjectionMatrix(); }
+    if (this.camMode === 0 || this.camMode === 2) cam.position.copy(tp); else cam.position.lerp(tp, 1 - Math.exp(-5 * dt));   // kadr tezligiga bog'liq bo'lmagan silliqlash
     cam.lookAt(look);
     // quyosh soyasi mashina atrofida
     const sun = this.world.sun; sun.target.position.set(c.x, 0, c.z); sun.position.copy(sun.target.position).addScaledVector(sun.userData.dir, 60);
@@ -988,9 +1100,9 @@ const Drive = {
     // ko'zgular (har ikkinchi kadrda yangilanadi)
     if ((this.frame = (this.frame + 1) % 2) === 0) {
       const sideY = eyeH - 0.15, conf = {
-        rear: [P(0.1, 0, eyeH + 0.1), P(-30, 0, eyeH - 0.6), false],
-        left: [P(0.55, -(s.wid / 2 + 0.1), sideY), P(-30, -(s.wid / 2 + 5), sideY - 0.9), true],
-        right: [P(0.55, s.wid / 2 + 0.1, sideY), P(-30, s.wid / 2 + 5, sideY - 0.9), true] };
+        rear: [PB(0.1, 0, eyeH + 0.1), PB(-30, 0, eyeH - 0.6), false],
+        left: [PB(0.55, -(s.wid / 2 + 0.1), sideY), PB(-30, -(s.wid / 2 + 5), sideY - 0.9), true],
+        right: [PB(0.55, s.wid / 2 + 0.1, sideY), PB(-30, s.wid / 2 + 5, sideY - 0.9), true] };
       for (const m of this.mirrors) { if (m.id === "rear" && !cabin) continue; const [pos, lk, showCar] = conf[m.id]; m.cam.position.copy(pos); m.cam.lookAt(lk);
         o.visible = showCar; if (this.hood) this.hood.visible = false;
         r.setRenderTarget(m.rt); r.render(this.scene, m.cam); }
@@ -1002,6 +1114,9 @@ const Drive = {
     if (!this.run) return; this.run = false; Sound.silence();
     if (passed && this.score < PASS_SCORE) { passed = false; reason = `Ball ${PASS_SCORE} dan kam`; }
     const practice = this.target !== null;
+    // alohida mashq: faqat yengil xatolar (−5) bilan "bajarildi" deyiladi
+    if (passed && practice && this.log.some(x => x.p >= 10)) { passed = false; reason = "Mashqda xato qildingiz"; }
+    if (this.track && this.car) this.track.push([this.car.x, this.car.z]);   // xaritada yo'l oxirgi joygacha (xato nuqtasigacha) chizilsin
     const time = Math.round(this.t); this.result = { passed, reason, time, pen: this.pen, score: this.score, log: [...this.log], track: this.track, practice,
       modName: practice ? this.course.mods[this.target].name : "" };
     window.Mist?.addDrive(this.log.map(x => x.why));
