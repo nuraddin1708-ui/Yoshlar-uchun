@@ -4,6 +4,7 @@
 import { DurableObject } from "cloudflare:workers";
 import AVTOTEST from "../../webapp/avtotest/questions.json";
 import { buildCourse, PASS } from "./course.js";
+import * as An from "./analytics.js";
 
 const QUESTIONS = AVTOTEST.flat();
 const COURSE = buildCourse(QUESTIONS, { keyPrefix: "avtotest-", allFree: true });
@@ -41,7 +42,23 @@ export class Store extends DurableObject {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS audit (id INTEGER PRIMARY KEY, at INTEGER, admin INTEGER, action TEXT, target INTEGER, info TEXT)`);
     this.hits = new Map();             // so'rovlar chastotasi (xotirada; Durable Object bitta nusxa bo'lgani uchun ishonchli)
     this.sql.exec(`CREATE TABLE IF NOT EXISTS broadcast (id INTEGER PRIMARY KEY, text TEXT, cursor INTEGER DEFAULT 0, sent INTEGER DEFAULT 0, failed INTEGER DEFAULT 0, total INTEGER, started INTEGER, done INTEGER DEFAULT 0)`);
+    An.initEvents(this.sql);           // churn analitikasi: events jadvali (analytics.js)
+    this.pruneDay = 0;
   }
+  // --- churn analitikasi: Mini App hodisalari, bot hodisalari, botni bloklash ---
+  track(id, name, username, list) {
+    this.getUser(id, name, username);
+    const evs = An.sanitize(list, now()); if (evs.length) An.insertEvents(this.sql, id, evs);
+    if (this.pruneDay !== dayNo()) { An.prune(this.sql, now()); this.pruneDay = dayNo(); }   // kuniga bir marta: 90 kundan eski hodisalar
+    return evs.length;
+  }
+  botEv(id, ev, p = "") {
+    if (!this.sql.exec("SELECT id FROM users WHERE id = ?", id).toArray()[0]) return;
+    An.botEvent(this.sql, id, ev, p, now());
+    if (ev === "start") this.sql.exec("UPDATE users SET src = COALESCE(src, ?) WHERE id = ?", String(p || "").slice(0, 32), id);   // birinchi manba
+  }
+  setBlocked(id, on, how = "") { return An.setBlocked(this.sql, id, on, now(), how); }
+  analytics(days) { return An.report(this.sql, days, now()); }
   row(r) { return { id: r.id, name: r.name, paid: !!r.paid, best_test: r.best_test, best_drive: r.best_drive, banned: !!r.banned,
     prem_until: r.prem_until || 0, remind: r.remind !== 0, exam_date: r.exam_date || null, refs: r.refs || 0, consent: !!r.consent_at }; }
   // key bo'yicha "win" soniya ichida "limit" tadan ko'p so'rov bo'lsa — false
@@ -151,6 +168,7 @@ export class Store extends DurableObject {
   deleteUser(id) {
     // to'lov yozuvlari (moliyaviy hisob uchun) qoladi, qolgan shaxsiy ma'lumotlar o'chiriladi
     this.sql.exec("DELETE FROM progress WHERE user_id = ?", id);
+    this.sql.exec("DELETE FROM events WHERE uid = ?", id);
     this.sql.exec("DELETE FROM users WHERE id = ?", id);
     return { ok: true };
   }
@@ -263,7 +281,7 @@ export class Store extends DurableObject {
     let sent = 0, failed = 0, last = b.cursor;
     for (const u of list) {
       const r = await tg(this.env, "sendMessage", { chat_id: u.id, text: b.text, disable_web_page_preview: true });
-      if (r.ok) sent++; else { failed++; if (r.error_code === 403) this.sql.exec("UPDATE users SET blocked = 1 WHERE id = ?", u.id); }
+      if (r.ok) sent++; else { failed++; if (r.error_code === 403) this.setBlocked(u.id, true, "broadcast"); }
       last = u.id;
     }
     const done = list.length < BATCH ? 1 : 0;
@@ -280,7 +298,8 @@ export class Store extends DurableObject {
       const fire = u.last_day === d - 1 && u.streak > 0 ? `🔥 ${u.streak} kunlik zanjiringiz bugun uzilib qolmasin!` : "📚 Bugun hali dars o'tmadingiz.";
       const r = await tg(this.env, "sendMessage", { chat_id: u.id, text: ab(`${fire}\n${exam}Atigi 1 ta dars — 5 daqiqa. Boshlaymizmi?`),
         reply_markup: origin ? { inline_keyboard: [[{ text: ab("▶️ Darsni boshlash"), web_app: { url: origin + "/" } }], [{ text: ab("🔕 Eslatmani o'chirish"), callback_data: "remind_off" }]] } : undefined });
-      if (!r.ok && r.error_code === 403) this.sql.exec("UPDATE users SET blocked = 1 WHERE id = ?", u.id);
+      if (r.ok) An.botEvent(this.sql, u.id, "remind", "", now());
+      else if (r.error_code === 403) this.setBlocked(u.id, true, "remind");
     }
     if (list.length < BATCH) this.setSetting("remind_cursor", "done");
     else { this.setSetting("remind_cursor", list[list.length - 1].id); await this.ctx.storage.setAlarm(Date.now() + 1500); }
@@ -376,8 +395,8 @@ async function verifyInitData(initData, token, maxAge = 86400) {
   if (Date.now() / 1000 - parseInt(p.get("auth_date") || "0", 10) > maxAge) return null;
   try { return JSON.parse(p.get("user") || "{}"); } catch { return null; }
 }
-async function auth(req, env) {
-  const init = req.headers.get("X-Init-Data") || "";
+async function auth(req, env, fallback = "") {
+  const init = req.headers.get("X-Init-Data") || fallback;
   if (env.DEV === "1" && init === "dev") return { id: 1, first_name: "Sinov" };   // faqat lokal sinov
   const u = await verifyInitData(init, env.BOT_TOKEN);
   return u && u.id ? u : null;
@@ -425,6 +444,15 @@ async function onUpdate(env, origin, up) {
     else if (q.currency !== "XTR" || q.total_amount !== p) err = "Narx o'zgargan. Iltimos, to'lov tugmasini qaytadan bosing.";
     return json({ method: "answerPreCheckoutQuery", pre_checkout_query_id: q.id, ok: !err, ...(err ? { error_message: ab(err) } : {}) });
   }
+  // foydalanuvchi botni bloklasa ("kicked") yoki blokdan chiqarsa ("member") — Telegram my_chat_member yuboradi (setup'da allowed_updates)
+  if (up.my_chat_member) {
+    const c = up.my_chat_member, st = c.new_chat_member?.status;
+    if (c.chat?.type === "private" && c.from?.id) {
+      if (st === "kicked") await store(env).setBlocked(c.from.id, true, "kicked");
+      else if (st === "member") await store(env).setBlocked(c.from.id, false, "member");
+    }
+    return new Response("ok");
+  }
   const from = up.callback_query?.from || up.message?.from;
   // to'lov xabaridan boshqa hamma narsa: bloklanganlar va juda tez yozuvchilar (spam) e'tiborsiz qoldiriladi
   if (from && !up.message?.successful_payment) {
@@ -434,6 +462,8 @@ async function onUpdate(env, origin, up) {
   if (up.callback_query) {
     const c = up.callback_query;
     await tg(env, "answerCallbackQuery", { callback_query_id: c.id });
+    // analitika: faqat tugma nomi (buy, promo, ...), matn saqlanmaydi
+    await store(env).botEv(c.from.id, c.data === "buy" ? "buy_click" : "msg", c.data === "buy" ? "bot" : "cb_" + String(c.data || "").slice(0, 20));
     if (c.data === "buy") await tg(env, "sendInvoice", { chat_id: c.from.id, ...(await invoice(env, c.from.id)) });
     if (c.data === "remind_off") {
       await store(env).setPrefs(c.from.id, { remind: false });
@@ -456,6 +486,7 @@ async function onUpdate(env, origin, up) {
     const sp = m.successful_payment;
     if (sp.currency !== "XTR" || sp.invoice_payload !== `full:${m.from.id}`) { console.error("shubhali to'lov", JSON.stringify(sp)); return new Response("ok"); }
     const u = await store(env).setPaid(m.from.id, sp.telegram_payment_charge_id, sp.total_amount || 0);
+    await store(env).botEv(m.from.id, "paid", String(sp.total_amount || 0));
     const thanks = (await payMode(env)) === "optional" ? "🎉 Katta rahmat! Qo'llab-quvvatlaganingiz uchun minnatdormiz." : "🎉 Rahmat! To'liq versiya ochildi.";
     await tg(env, "sendMessage", { chat_id: m.chat.id, text: ab(thanks), reply_markup: await menu(env, origin, u) });
     // adminlarga xabar
@@ -464,6 +495,9 @@ async function onUpdate(env, origin, up) {
     return new Response("ok");
   }
   const text = (m.text || "").trim(), cmd = text.split(/[\s@]/)[0];
+  // analitika: buyruq nomi yoki "text"/"media" — xabar matni saqlanmaydi
+  if (cmd !== "/start") await store(env).botEv(m.from.id, cmd === "/buy" ? "buy_click" : "msg", cmd === "/buy" ? "bot" : cmd.startsWith("/") ? cmd.slice(0, 20) : m.text ? "text" : "media");
+  else await store(env).setBlocked(m.from.id, false, "start");
   if (cmd === "/start") {
     const arg = text.split(/\s+/)[1] || "", refId = /^ref_\d+$/.test(arg) ? parseInt(arg.slice(4), 10) : 0;
     if (refId) {
@@ -474,7 +508,9 @@ async function onUpdate(env, origin, up) {
       }
     }
     const u = await store(env).getUser(m.from.id, m.from.first_name || "", m.from.username || "");
-    const status = (await payMode(env)) === "optional" ? "✅ Barcha bo'limlar bepul ochiq." : u.paid ? "✅ To'liq versiya ochilgan." :
+    // analitika: qayerdan keldi (t.me/bot?start=PARAM) — ref_123 → "ref", boshqa parametr o'zi, bo'sh — "direct"
+    await store(env).botEv(m.from.id, "start", refId ? "ref" : arg ? arg.replace(/[^\w-]/g, "").slice(0, 32) : "direct");
+    const status =(await payMode(env)) === "optional" ? "✅ Barcha bo'limlar bepul ochiq." : u.paid ? "✅ To'liq versiya ochilgan." :
       `Bepul: ${QUESTIONS.length} ta avtotest savoli, darslar, biletlar, nazariy imtihon mashqi, avtodrom va 3 ta 3D vaziyat.\nTo'liq versiya: barcha 3D vaziyatlar.`;
     await tg(env, "sendMessage", { chat_id: m.chat.id, reply_markup: await menu(env, origin, u),
       text: `Assalomu alaykum, ${m.from.first_name || ""}! 👋\n` + ab(`🚦 Yo'l qoidasi — biz bilan osonroq!\n\n` +
@@ -520,7 +556,7 @@ async function setup(env, origin) {
   const res = {};
   // Begona odam /setup ni ochsa ham zarar yo'q: hammasi shu Worker manziliga o'rnatiladi, kutilayotgan xabarlar o'chirilmaydi
   res.webhook = await tg(env, "setWebhook", { url: origin + "/tg", secret_token: await webhookSecret(env),
-    allowed_updates: ["message", "callback_query", "pre_checkout_query"], drop_pending_updates: false, max_connections: 40 });
+    allowed_updates: ["message", "callback_query", "pre_checkout_query", "my_chat_member"], drop_pending_updates: false, max_connections: 40 });
   res.menu = await tg(env, "setChatMenuButton", { menu_button: { type: "web_app", text: ab("Ochish"), web_app: { url: origin + "/" } } });
   res.commands = await tg(env, "setMyCommands", { commands: [
     { command: "start", description: ab("Boshlash") }, { command: "buy", description: ab("To'liq versiyani ochish") },
@@ -543,6 +579,7 @@ async function adminApi(req, env, url, admin) {
     owner: (await s.getSetting("owner")) || "", contact: (await s.getSetting("contact")) || "",
     biz_text: (await s.getSetting("biz_text")) || "" });
   if (p === "audit") return json(await s.auditList());
+  if (p === "analytics") return json(await s.analytics(parseInt(url.searchParams.get("d"), 10) === 30 ? 30 : 7));
   if (p === "paymode" && req.method === "POST") {
     const m = body.mode === "optional" ? "optional" : "required";
     await s.setSetting("paymode", m); await log("paymode", null, m); return json({ ok: true, paymode: m });
@@ -637,6 +674,18 @@ async function route(req, env) {
       if (req.method !== "POST") return text("method", 405);
       if (!safeEqual(req.headers.get("X-Telegram-Bot-Api-Secret-Token") || "", await webhookSecret(env))) return text("forbidden", 403);
       return onUpdate(env, origin, await req.json());
+    }
+    // churn analitikasi: Mini App hodisalari partiyasi. navigator.sendBeacon sarlavha qo'sha olmaydi — initData tanada ("i") ham kelishi mumkin
+    if (url.pathname === "/api/ev") {
+      if (req.method !== "POST") return text("method", 405);
+      const raw = await req.text(); if (raw.length > 8000) return json({ error: "katta" }, 413);
+      let d; try { d = JSON.parse(raw); } catch (e) { return json({ error: "json" }, 400); }
+      const user = await auth(req, env, typeof d.i === "string" ? d.i : "");
+      if (!user) return json({ error: "initData noto'g'ri" }, 401);
+      const s = store(env);
+      if (!(await s.hit("ev:" + user.id, 30, 60))) return json({ error: "Juda ko'p" }, 429);
+      if (await s.isBanned(user.id)) return json({ error: "Hisobingiz bloklangan" }, 403);
+      return json({ ok: true, n: await s.track(user.id, user.first_name || "", user.username || "", d.e) });
     }
     if (url.pathname.startsWith("/api/")) {
       const user = await auth(req, env);

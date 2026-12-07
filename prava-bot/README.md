@@ -87,6 +87,8 @@ Bot, Mini App va baza bitta **Cloudflare Worker**da ishlaydi (`worker/` papkasi)
 
 **Admin panel:** botga `/myid` yozing — Telegram ID'ingiz keladi. Cloudflare → Worker → *Settings → Variables and Secrets → Add* → turi **Secret**, nomi `ADMIN_IDS`, qiymati — ID (bir nechta bo'lsa vergul bilan). Keyin botga `/admin` yozing yoki ilova bosh sahifasidagi "🛠 Admin panel" tugmasini bosing. Panelda: statistika (foydalanuvchilar, faollik, to'lovlar, Stars tushumi), foydalanuvchini qidirish, to'liq versiyani sovg'a qilish yoki olib qo'yish, Stars'ni qaytarish (refund), bitta foydalanuvchiga yoki hammaga xabar yuborish (partiyalab), narxni o'zgartirish. Yangi to'lov bo'lsa, adminlarga bot xabar yuboradi.
 
+**Foydalanuvchilar qayerda ketadi (churn):** Admin panel → "Foydalanuvchilar qayerda ketadi": voronka (yangi foydalanuvchi → ilova → rozilik → test/dars → avtodrom → to'lov oynasi → to'lov, 7/30 kun), 3+ kun kirmaganlar va botni bloklaganlarning oxirgi ekrani, haftalik retention (D1/D7/D30), botni bloklaganlar ro'yxati. Ma'lumot `events` jadvalida (faqat hodisa nomi va qisqa parametr, xabar matni yo'q), 90 kundan eskilari o'chiriladi. Kod: `worker/src/analytics.js`, `webapp/kuzatuv.js`. Yangilangandan keyin `/setup` ni bir marta qayta oching — bot bloklanganini darhol bilishi uchun (`my_chat_member`).
+
 **Narxni o'zgartirish:** admin panelda (yoki standart qiymat — `worker/wrangler.toml` dagi `PRICE_STARS`).
 
 **Lokal sinov:** `cd worker && npm install`, `.dev.vars` faylga `BOT_TOKEN=...` va `DEV=1` yozing, `npx wrangler dev`, keyin `http://localhost:8787/?dev=1`.

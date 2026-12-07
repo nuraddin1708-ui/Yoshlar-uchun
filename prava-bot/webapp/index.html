@@ -446,8 +446,8 @@ const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
 const toast = m => tg && tg.showAlert ? tg.showAlert(m) : alert(m);
 
 const Nav = {
-  tab: "learn",
-  tabs: [["learn", "book-open", "Darslar"], ["practice", "target", "Mashq"], ["video", "clapperboard", "Video"], ["rating", "trophy", "Reyting"], ["profile", "user", "Profil"]],
+  tab: "practice",
+  tabs: [["practice", "list-checks", "Menyu"], ["learn", "book-open", "Darslar"], ["video", "clapperboard", "Video"], ["rating", "trophy", "Reyting"], ["profile", "user", "Profil"]],
   go(t) {
     if (t === "video") return Feed.open();
     this.tab = t; scrollTo(0, 0); ({ learn: () => Learn.show(), practice: practiceView, rating: () => Rating.show(), profile: profileView })[t]();
@@ -567,7 +567,7 @@ const Learn = {
 // ---------- MASHQ ----------
 function practiceView() {
   app.innerHTML = `<div class="tabview">${topbar()}
-    <h1>Mashq</h1><p>O'zingiz tanlang: haydash, vaziyatlar yoki testlar.</p>
+    <h1>Menyu</h1><p>O'zingiz tanlang: haydash, vaziyatlar yoki testlar.</p>
     <button class="tile" onclick="carSelect()">${ib("car", "#2563eb")}<div><b>3D avtodrom</b><span>"B" toifaning 12 ta rasmiy mashqi — rul, pedallar, uzatma</span></div></button>
     <button class="tile" onclick="openSituations()">${ib("clapperboard", "#dc2626")}<div><b>3D vaziyatli savollar</b><span>Kim birinchi o'tadi? Xato javobda — to'qnashuv</span></div></button>
     <button class="tile" onclick="Test.start('practice')">${ib("book-open", "#7c3aed")}<div><b>Mavzu bo'yicha test</b><span>${QS.length} ta savol · ${new Set(QS.map(q => q.t)).size} ta mavzu</span></div></button>
@@ -949,7 +949,7 @@ const Legal = {
     const title = kind === "privacy" ? "Maxfiylik siyosati" : "Foydalanish shartlari";
     const body = kind === "privacy" ? `
       <p>Ushbu hujjat "Yo'l qoidasi | Biz bilan osonroq" Telegram boti va mini ilovasi (keyingi o'rinlarda — Ilova) qanday ma'lumotlarni yig'ishi va ulardan qanday foydalanishini tushuntiradi. Ma'lumotlarga mas'ul: <b class="noalif">${owner}</b>. Aloqa: <span class="noalif">${contact}</span>.</p>
-      <h3>1. Qanday ma'lumotlar olinadi</h3><p>• Telegram tomonidan beriladigan: Telegram ID, ism, foydalanuvchi nomi (@username).<br>• Ilovadagi faoliyat: darslar va testlar natijalari, XP, ketma-ket kunlar, avtodrom natijalari, imtihon sanasi (agar kiritsangiz), sozlamalar.<br>• To'lovlar: Telegram Stars orqali to'lov identifikatori, summasi va sanasi. Bank karta ma'lumotlari Ilovaga berilmaydi — to'lovni Telegram amalga oshiradi.<br>• Xatolar daftari va biletlar natijalari Telegram'ning bulutli xotirasida (CloudStorage) saqlanadi.</p>
+      <h3>1. Qanday ma'lumotlar olinadi</h3><p>• Telegram tomonidan beriladigan: Telegram ID, ism, foydalanuvchi nomi (@username).<br>• Ilovadagi faoliyat: darslar va testlar natijalari, XP, ketma-ket kunlar, avtodrom natijalari, imtihon sanasi (agar kiritsangiz), sozlamalar.<br>• Foydalanish statistikasi: qaysi ekran va bo'limlar ochilgani, asosiy qadamlar (test, dars yoki avtodrom boshlangan/tugagan, to'lov oynasi ochilgan) va ularning vaqti, botga qaysi buyruq yuborilgani, botni bloklaganingiz yoki blokdan chiqarganingiz. Xabarlaringiz matni bu statistikaga yozilmaydi. Bu ma'lumotlar Ilovani yaxshilash uchun umumlashtirilgan holda tahlil qilinadi; batafsil yozuvlar 90 kundan keyin o'chiriladi.<br>• To'lovlar: Telegram Stars orqali to'lov identifikatori, summasi va sanasi. Bank karta ma'lumotlari Ilovaga berilmaydi — to'lovni Telegram amalga oshiradi.<br>• Xatolar daftari va biletlar natijalari Telegram'ning bulutli xotirasida (CloudStorage) saqlanadi.</p>
       <h3>2. Nima uchun foydalaniladi</h3><p>Ilova xizmatlarini ko'rsatish (darslar, natijalar, reyting), to'lovlarni hisobga olish, kunlik eslatma yuborish (o'chirib qo'yish mumkin) va suiiste'molning oldini olish uchun.</p>
       <h3>3. Kimga beriladi</h3><p>Ma'lumotlar sotilmaydi va reklama maqsadida uchinchi shaxslarga berilmaydi. Ilova Telegram platformasida ishlaydi va Cloudflare xizmatida joylashgan. Haftalik reytingda faqat ismingiz (birinchi so'z) va XP ko'rsatiladi.</p>
       <h3>4. Saqlash va o'chirish</h3><p>Ma'lumotlar Ilovadan foydalanayotgan davringizda saqlanadi. Profil → "Profilni o'chirish" orqali ma'lumotlaringizni istalgan vaqt o'chirishingiz mumkin; bunda to'lov yozuvlari moliyaviy hisob uchun saqlanib qoladi.</p>
@@ -1507,6 +1507,7 @@ const Admin = {
         ${card(s.active1, "faol (24 soat)")}${card(s.active7, "faol (7 kun)")}${card(s.paid, "to'lagan")}
         ${card(`${s.stars} ⭐`, "jami tushum")}${card(`${s.stars7} ⭐`, `7 kunda (${s.pays7} ta)`)}${card(s.gift, "sovg'a")}
         ${card(s.avgTest ? `${s.avgTest}/20` : "—", "o'rtacha test")}${card(s.drivers, "avtodromdan o'tgan")}${card(s.blocked, "botni bloklagan")}${card(s.banned, "admin bloklagan")}</div>
+      ${window.Churn ? `<button class="tile" onclick="Churn.open()">${ib("log-out", "#dc2626")}<div><b>Foydalanuvchilar qayerda ketadi</b><span>Voronka, oxirgi ekran, qaytib kelish (D1/D7/D30), botni bloklaganlar</span></div></button>` : ""}
       <div class="explain"><b>💳 To'lov rejimi</b>
         <div class="arow"><select id="aMode"><option value="required">Majburiy — to'liq versiya pullik</option><option value="optional">Ixtiyoriy — hammasi bepul, xohlagan qo'llab-quvvatlaydi</option></select>
           <button class="btn" onclick="Admin.mode()">Saqlash</button></div>
@@ -1695,5 +1696,6 @@ new MutationObserver(ms => { for (const m of ms) { if (m.type === "characterData
 
 load();
 </script>
+<script src="kuzatuv.js"></script>
 </body>
 </html>
