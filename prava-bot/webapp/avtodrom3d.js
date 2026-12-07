@@ -1026,12 +1026,18 @@ const Drive = {
     el.classList.add("on"); ui("gLoadBar").style.width = Math.round(p * 100) + "%"; ui("gLoadTxt").textContent = Math.round(p * 100) + "%"; },
   // faqat gorizontal rejim: tik holatda o'girish so'raladi va harakat to'xtatib turiladi
   checkOrient() {
-    const tik = innerHeight > innerWidth, el = ui("gRot"); if (!el) return;
+    const el = ui("gRot"); if (!el) return;
+    const tw = window.Telegram?.WebApp;
+    // kompyuter (Telegram Desktop, macOS, Web): ekranni burib bo'lmaydi — "telefonni o'giring" ko'rsatilmaydi,
+    // o'yin oyna shakliga moslashadi; iloji bo'lsa to'liq ekran so'raladi
+    const desk = ["tdesktop", "macos", "web", "weba", "webk", "unigram"].includes(tw?.platform) ||
+      (!tw?.platform || tw.platform === "unknown") && matchMedia?.("(pointer: fine)").matches && !navigator.maxTouchPoints;
+    const tik = innerHeight > innerWidth && !desk;
     const inGame = ui("game").style.display === "block";
     el.classList.toggle("on", tik && inGame);
-    const tw = window.Telegram?.WebApp;
+    if (desk && tw && inGame && !this._deskFs) { this._deskFs = 1; try { tw.expand?.(); if (tw.isVersionAtLeast?.("8.0") && !tw.isFullscreen) tw.requestFullscreen?.(); } catch (e) {} }
     // to'liq ekran va qulf faqat avtodromda (boshqa sahifalarda burilganda emas)
-    if (!tik && tw && inGame) { try { if (tw.isVersionAtLeast?.("8.0")) { tw.isFullscreen || tw.requestFullscreen?.(); tw.lockOrientation?.(); } } catch (e) {} }
+    if (!tik && !desk && tw && inGame) { try { if (tw.isVersionAtLeast?.("8.0")) { tw.isFullscreen || tw.requestFullscreen?.(); tw.lockOrientation?.(); } } catch (e) {} }
   },
   async start(carId) {
     if (carId) this.carId = carId;
@@ -1374,7 +1380,7 @@ const Drive = {
     ui("game").style.display = "none";
     window.showDriveResult?.(passed, reason, time, this.score, this.log, PASS_SCORE);
   },
-  stop() { this.run = false; Sound.silence(); window.Voice?.stop(); ui("game").style.display = "none"; window.home(); },
+  stop() { this.run = false; this._deskFs = 0; Sound.silence(); window.Voice?.stop(); ui("game").style.display = "none"; window.home(); },
 };
 Drive.opts = { only: null, instr: false };
 window.Drive = Drive; window.MOD_LIST = MOD_LIST;
