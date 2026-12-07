@@ -1115,9 +1115,9 @@ const Drive = {
     const top0 = 32;
     place(this.mirrors[0], w / 2, h - top0 - rh / 2, rw, rh);
     ui("game")?.style.setProperty("--mirB", Math.round(top0 + rh + 10) + "px");
-    // landshaftda chap/o'ng chetlar tablo, pedal va tugmalar bilan band — salonda ham yon ko'zgular pastda o'rtada (aks holda HUD ostida qolib ko'rinmaydi)
+    // landshaftda chap/o'ng chetlar tablo, pedal va tugmalar bilan band — salonda yon ko'zgular pastda o'rtada (aks holda HUD ostida qolib ko'rinmaydi; tepada salon ko'zgusi)
     if (this.camMode === 0 && h > w) { place(this.mirrors[1], 6 + sw / 2, h * 0.665, sw, sh); place(this.mirrors[2], w - 6 - sw / 2, h * 0.665, sw, sh); }
-    else { const mw = Math.min(w * 0.14, 190), mh = mw / 1.75, y = h - 12 - mh / 2; place(this.mirrors[1], w * 0.5 - mw * 0.58, y, mw, mh); place(this.mirrors[2], w * 0.5 + mw * 0.58, y, mw, mh); }
+    else { const mw = Math.min(w * 0.14, 190), mh = mw / 1.75, y = this.camMode === 0 ? 12 + mh / 2 : h - 12 - mh / 2; place(this.mirrors[1], w * 0.5 - mw * 0.58, y, mw, mh); place(this.mirrors[2], w * 0.5 + mw * 0.58, y, mw, mh); }
   },
   // kamera: orqadan (1) → kabina (0) → tepadan (2)
   toggleCam() { this.camMode = { 1: 0, 0: 2, 2: 1 }[this.camMode]; this.syncUI(); this.resize(); },

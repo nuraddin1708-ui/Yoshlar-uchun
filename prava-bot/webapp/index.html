@@ -1412,7 +1412,7 @@ function showDriveResult(passed, reason, time, score, log, pass) {
 
 // avtodrom xaritasi: yo'llar (drivable), yurilgan yo'l va xato joylari
 function drawDriveMap(log) {
-  const cv = document.getElementById("dmap"), C = Drive.course, R = Drive.result; if (!cv || !C) return;
+  const cv = document.getElementById("dmap"), C = Drive.course, R = Drive.result; if (!cv || !C || !R) return;
   const tr = R.track || [], pts = tr.concat(log.filter(x => x.x !== undefined).map(x => [x.x, x.z]));
   let x0 = C.bounds.X0, z0 = C.bounds.Z0, x1 = x0 + C.bounds.w, z1 = z0 + C.bounds.h;
   if (R.practice && pts.length) { x0 = Math.min(...pts.map(p => p[0])) - 25; x1 = Math.max(...pts.map(p => p[0])) + 25; z0 = Math.min(...pts.map(p => p[1])) - 25; z1 = Math.max(...pts.map(p => p[1])) + 25; }
