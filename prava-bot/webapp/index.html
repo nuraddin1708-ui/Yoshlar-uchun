@@ -1588,7 +1588,7 @@ const Admin = {
     const box = document.getElementById("aTk"); if (!box) return;
     document.getElementById("tkOpen")?.classList.toggle("on", f === "open"); document.getElementById("tkAll")?.classList.toggle("on", f !== "open");
     try { const rows = await api("/api/admin/tickets?f=" + f);
-      box.innerHTML = rows.length ? rows.map(t => `<div class="urow" id="tk${t.id}"><div><b>${t.kind === "biz" ? "🤝 Taklif" : t.kind === "err" ? "⚠️ Xato" : "📩 Savol"} #${t.id}</b> · <span class="noalif">${esc(t.name || "")}${t.username ? " @" + esc(t.username) : ""}</span> <small>· ${dt(t.at)}</small>
+      box.innerHTML = rows.length ? rows.map(t => `<div class="urow" id="tk${t.id}"><div><b>${t.kind === "biz" ? "🤝 Taklif" : t.kind === "err" ? "⚠️ Xato" : t.kind === "ai" ? "🤖 AI javob berdi" : "📩 Savol"} #${t.id}</b> · <span class="noalif">${esc(t.name || "")}${t.username ? " @" + esc(t.username) : ""}</span> <small>· ${dt(t.at)}</small>
           ${t.answered ? `<span class="badge">javob berilgan</span>` : `<span class="badge bad">javobsiz</span>`}</div>
         ${t.contact && t.kind !== "err" ? `<small class="noalif">📞 ${esc(t.contact)}</small>` : ""}
         ${t.kind === "err" && t.contact ? `<button class="btn ghost" style="padding:6px 10px;width:auto;margin:4px 0" onclick="Admin.editQ('${esc(t.contact)}', true)">✏️ Savol #${esc(t.contact)} ni tahrirlash</button>` : ""}<div class="noalif" style="white-space:pre-line;margin:4px 0">${esc(t.text)}</div>

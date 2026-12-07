@@ -5,6 +5,7 @@ import { DurableObject } from "cloudflare:workers";
 import AVTOTEST from "../../webapp/avtotest/questions.json";
 import { buildCourse, PASS } from "./course.js";
 import * as An from "./analytics.js";
+import { aiAnswer } from "./ai.js";
 
 const QUESTIONS = AVTOTEST.flat();
 const COURSE = buildCourse(QUESTIONS, { keyPrefix: "avtotest-", allFree: true });
@@ -149,6 +150,9 @@ export class Store extends DurableObject {
   ticketByMsg(chat, msg) { const r = this.sql.exec("SELECT ticket_id FROM ticket_msgs WHERE chat_id = ? AND message_id = ?", chat, msg).toArray()[0]; return r ? this.ticket(r.ticket_id) : null; }
   ticket(id) { return this.sql.exec("SELECT * FROM tickets WHERE id = ?", id).toArray()[0] || null; }
   answerTicket(id, answer) { this.sql.exec("UPDATE tickets SET answered = 1, answer = ?, answered_at = ? WHERE id = ?", String(answer).slice(0, 3000), now(), id); return this.ticket(id); }
+  // AI javoblari (kind = "ai"): kunlik limit va suhbat davomi uchun
+  aiCount(uid, since) { return this.sql.exec(`SELECT COUNT(*) n FROM tickets WHERE kind = 'ai' AND at >= ? ${uid ? "AND user_id = ?" : ""}`, ...(uid ? [since, uid] : [since])).toArray()[0].n; }
+  aiHistory(uid, since) { return this.sql.exec("SELECT text q, answer a FROM tickets WHERE kind = 'ai' AND user_id = ? AND at >= ? AND answered = 1 ORDER BY id DESC LIMIT 2", uid, since).toArray().reverse(); }
   tickets(filter) { return this.sql.exec(`SELECT * FROM tickets ${filter === "open" ? "WHERE answered = 0" : ""} ORDER BY id DESC LIMIT 40`).toArray(); }
   // admin tuzatgan savollar: asl savol ustiga yoziladi (asl fayl o'zgarmaydi)
   qEdits() { const m = {}; for (const r of this.sql.exec("SELECT id, data FROM qedit")) { try { m[r.id] = JSON.parse(r.data); } catch (e) {} } return m; }
@@ -373,6 +377,23 @@ async function newTicket(env, from, kind, text, contact) {
   const id = await s.addTicket(from.id, from.first_name || "", from.username || "", kind, text, contact);
   await notifyTicket(env, id); return { ok: true, id };
 }
+// AI javobi. false qaytarsa — savol odatdagidek adminga boradi (limit tugagan yoki AI ishlamadi)
+async function aiReply(env, m, body) {
+  const s = store(env), day = now() - 86400;
+  if (!(await s.hit("ai:" + m.from.id, 4, 60))) { await tg(env, "sendMessage", { chat_id: m.chat.id, text: ab("Biroz sekinroq 🙂 Bir daqiqadan keyin yozing.") }); return true; }
+  if (await s.aiCount(m.from.id, day) >= Number(env.AI_USER_DAILY || 30)) return false;
+  if (await s.aiCount(0, day) >= Number(env.AI_DAILY || 250)) return false;
+  await tg(env, "sendChatAction", { chat_id: m.chat.id, action: "typing" });
+  let answer = null;
+  try { answer = await aiAnswer(env, QUESTIONS, body, await s.aiHistory(m.from.id, now() - 1800)); } catch (e) { console.log("AI xato:", e?.message || e); }
+  if (!answer) return false;
+  const id = await s.addTicket(m.from.id, m.from.first_name || "", m.from.username || "", "ai", body, "");
+  await s.answerTicket(id, answer);
+  await s.botEv(m.from.id, "msg", "ai");
+  await tg(env, "sendMessage", { chat_id: m.chat.id, reply_to_message_id: m.message_id, text: ab(answer),
+    reply_markup: { inline_keyboard: [[{ text: ab("👤 Javob yetarli emas — adminga yuborish"), callback_data: "ai_esc:" + id }]] } });
+  return true;
+}
 async function sendAnswer(env, t, answer) {
   const r = await tg(env, "sendMessage", { chat_id: t.user_id, text: ab(`💬 Javob (${t.kind === "biz" ? "taklifingiz" : "savolingiz"} #${t.id} bo'yicha):`) + `\n\n${answer}` });
   if (r.ok) await store(env).answerTicket(t.id, answer);
@@ -465,6 +486,14 @@ async function onUpdate(env, origin, up) {
     // analitika: faqat tugma nomi (buy, promo, ...), matn saqlanmaydi
     await store(env).botEv(c.from.id, c.data === "buy" ? "buy_click" : "msg", c.data === "buy" ? "bot" : "cb_" + String(c.data || "").slice(0, 20));
     if (c.data === "buy") await tg(env, "sendInvoice", { chat_id: c.from.id, ...(await invoice(env, c.from.id)) });
+    if (String(c.data || "").startsWith("ai_esc:")) {
+      const t = await store(env).ticket(Number(c.data.slice(7)));
+      if (t && t.user_id === c.from.id && t.kind === "ai") {
+        const r = await newTicket(env, c.from, "q", t.text, "");
+        if (c.message) await tg(env, "editMessageReplyMarkup", { chat_id: c.message.chat.id, message_id: c.message.message_id, reply_markup: { inline_keyboard: [] } });
+        await tg(env, "sendMessage", { chat_id: c.from.id, text: ab(r.error || "✅ Savolingiz adminga yuborildi. Javob shu yerga keladi.") });
+      }
+    }
     if (c.data === "remind_off") {
       await store(env).setPrefs(c.from.id, { remind: false });
       await tg(env, "sendMessage", { chat_id: c.from.id, text: ab("🔕 Kunlik eslatma o'chirildi. Ilovadagi Profil bo'limida qayta yoqishingiz mumkin.") });
@@ -526,7 +555,7 @@ async function onUpdate(env, origin, up) {
     await tg(env, "sendMessage", { chat_id: m.chat.id, text: await bizText(env) });
   } else if (cmd === "/savol" || cmd === "/yordam") {
     await store(env).setPending(m.from.id, "q");
-    await tg(env, "sendMessage", { chat_id: m.chat.id, text: ab("💬 Savolingizni bitta xabarda yozing — adminlarimiz javob berishadi.") });
+    await tg(env, "sendMessage", { chat_id: m.chat.id, text: ab("💬 Savolingizni bitta xabarda yozing — darhol javob beramiz.") });
   } else if (cmd === "/admin") {
     if (isAdmin(env, m.from.id)) await tg(env, "sendMessage", { chat_id: m.chat.id, text: "🛠 Admin panel", reply_markup: { inline_keyboard: [[{ text: "🛠 Admin panelni ochish", web_app: { url: origin + "/#admin" } }]] } });
     else await tg(env, "sendMessage", { chat_id: m.chat.id, text: `Siz admin emassiz. ID: ${m.from.id}` });
@@ -544,6 +573,8 @@ async function onUpdate(env, origin, up) {
     if (isAdmin(env, m.from.id)) return new Response("ok");
     if (!body) { await tg(env, "sendMessage", { chat_id: m.chat.id, text: ab("Iltimos, savolingizni matn ko'rinishida yozing.") }); return new Response("ok"); }
     const kind = (await store(env).takePending(m.from.id)) === "biz" ? "biz" : "q";
+    // savollarga AI avtomatik javob beradi (hamkorlik takliflari — adminga)
+    if (kind === "q" && env.AI && env.AI_OFF !== "1" && await aiReply(env, m, body)) return new Response("ok");
     const r = await newTicket(env, m.from, kind, body, "");
     await tg(env, "sendMessage", { chat_id: m.chat.id, reply_to_message_id: m.message_id,
       text: ab(r.error || (kind === "biz" ? "✅ Taklifingiz qabul qilindi. Tez orada siz bilan bog'lanamiz." : "✅ Savolingiz qabul qilindi. Javob shu yerga keladi.")) });

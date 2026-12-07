@@ -21,8 +21,15 @@ new_sqlite_classes = ["Store"]
 
 [vars]
 PRICE_STARS = "25"
+# AI avto-javob: kunlik umumiy limit (bepul tarif ~250–300 javob) va bitta foydalanuvchiga limit. AI_OFF = "1" — o'chirish
+AI_DAILY = "250"
+AI_USER_DAILY = "30"
 # BOT_TOKEN — maxfiy: Cloudflare → Worker → Settings → Variables and Secrets → Secret
 
 # Kunlik eslatma: har kuni 15:00 UTC (20:00 Toshkent)
 [triggers]
 crons = ["0 15 * * *"]
+
+# Cloudflare Workers AI: savollarga avtomatik javob (src/ai.js)
+[ai]
+binding = "AI"
