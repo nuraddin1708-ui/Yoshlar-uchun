@@ -22,7 +22,12 @@ function loadModel(name) { return modelCache[name] ||= loader.loadAsync(`models/
 
 // ---------- MASHINA GRAFIKASI: materiallar, aks ettirish, chiroqlar ----------
 // Zaif telefonlarda (≤ 4 yadro yoki ≤ 2 GB xotira) yaltiroq lak qatlami (clearcoat) o'chiriladi
-const LOWQ = typeof navigator !== "undefined" && ((navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 2);
+// Kompyuter (Telegram Desktop, macOS, Web yoki sichqonchali brauzer): alohida interfeys va yuqori sifatli grafika
+export const DESK = (() => { try { const p = window.Telegram?.WebApp?.platform;
+  if (["tdesktop", "macos", "web", "weba", "webk", "unigram"].includes(p)) return true;
+  if (["android", "android_x", "ios"].includes(p)) return false;
+  return matchMedia("(pointer: fine)").matches && !navigator.maxTouchPoints; } catch (e) { return false; } })();
+const LOWQ = !DESK && typeof navigator !== "undefined" && ((navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 2);
 let ENV = null;   // mashina bo'yog'i va oynalari uchun arzon aks ettirish xaritasi (PMREM, bir marta yasaladi)
 export function setCarEnv(renderer) {
   if (ENV || !renderer) return ENV;
@@ -890,7 +895,7 @@ function buildWorld(scene) {
   scene.fog = new THREE.Fog(0xc9dcea, 90, 260);
   scene.add(new THREE.HemisphereLight(0xdfefff, 0x55703a, 0.75));
   const sun = new THREE.DirectionalLight(0xfff4e0, 2.2); sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -28, right: 28, top: 28, bottom: -28, near: 1, far: 120 });
+  sun.shadow.mapSize.set(DESK ? 4096 : 2048, DESK ? 4096 : 2048); Object.assign(sun.shadow.camera, { left: -28, right: 28, top: 28, bottom: -28, near: 1, far: 120 });
   sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.03; sun.userData.dir = sunDir; scene.add(sun, sun.target);
   // o't (shovqinli tekstura)
   const gc = document.createElement("canvas"); gc.width = gc.height = 256; const g = gc.getContext("2d");
@@ -1030,8 +1035,7 @@ const Drive = {
     const tw = window.Telegram?.WebApp;
     // kompyuter (Telegram Desktop, macOS, Web): ekranni burib bo'lmaydi — "telefonni o'giring" ko'rsatilmaydi,
     // o'yin oyna shakliga moslashadi; iloji bo'lsa to'liq ekran so'raladi
-    const desk = ["tdesktop", "macos", "web", "weba", "webk", "unigram"].includes(tw?.platform) ||
-      (!tw?.platform || tw.platform === "unknown") && matchMedia?.("(pointer: fine)").matches && !navigator.maxTouchPoints;
+    const desk = DESK;
     const tik = innerHeight > innerWidth && !desk;
     const inGame = ui("game").style.display === "block";
     el.classList.toggle("on", tik && inGame);
@@ -1041,7 +1045,7 @@ const Drive = {
   },
   async start(carId) {
     if (carId) this.carId = carId;
-    ui("game").style.display = "block"; this.loading(0.05); this.checkOrient();
+    ui("game").style.display = "block"; ui("game").classList.toggle("desk", DESK); this.loading(0.05); this.checkOrient();
     const tick = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
     await tick();
     this.init(); Sound.init(); this.loading(0.3); await tick();
@@ -1159,7 +1163,7 @@ const Drive = {
   setGear(g) {
     const c = this.ctl; if (!this.run || g === c.gear) return;
     if (Math.abs(this.car.v) > 0.3) return this.say("Uzatmani almashtirishdan oldin to'liq to'xtang");
-    if (c.brake < 0.2 && !this.keys.brake) return this.say("Uzatmani almashtirish uchun tormoz pedalini bosib turing");
+    if (c.brake < 0.2 && !this.keys.brake) return this.say(DESK ? "Uzatmani almashtirish uchun tormozni (S yoki ↓) bosib turing" : "Uzatmani almashtirish uchun tormoz pedalini bosib turing");
     c.gear = g; haptic("sel"); Sound.click(false); this.syncUI();
   },
   signal(side) {
@@ -1384,4 +1388,4 @@ const Drive = {
 };
 Drive.opts = { only: null, instr: false };
 window.Drive = Drive; window.MOD_LIST = MOD_LIST;
-window.CARS = CARS;
+window.CARS = CARS; window.DESK = DESK;

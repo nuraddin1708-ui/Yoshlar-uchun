@@ -196,6 +196,32 @@
   #nav button.on { color: var(--primary); background: rgba(31,94,255,.10); }
   #nav button.on i { filter: none; opacity: 1; }
   #game { z-index: 6; }
+  /* ===== kompyuter rejimi: sensorli pedal/rul o'rniga klaviatura paneli ===== */
+  #kbd { display: none; }
+  #game.desk #pBrake, #game.desk #pGas, #game.desk #gearbox, #game.desk .sigs { display: none; }
+  #game.desk #wheelBox { pointer-events: none; width: min(22cqh, 150px); height: min(22cqh, 150px); bottom: 14px; opacity: .9; }
+  #game.desk .rbtns { bottom: calc(min(22cqh, 150px) + 24px); }
+  #game.desk .lbtns { bottom: calc(min(30cqh, 190px) + 22px); }
+  #game.desk #kbd { display: flex; position: absolute; left: 50%; transform: translateX(-50%); bottom: 12px; gap: 14px; align-items: flex-end;
+    padding: 10px 14px; border-radius: 18px; background: rgba(20,24,30,.62); border: 1px solid rgba(255,255,255,.18); backdrop-filter: blur(4px); color: #fff; }
+  #kbd .kg { display: flex; flex-direction: column; gap: 6px; align-items: center; }
+  #kbd .kl { font-size: 10px; letter-spacing: .04em; text-transform: uppercase; color: rgba(255,255,255,.6); font-weight: 700; }
+  #kbd .kr { display: flex; gap: 6px; } #kbd .kr i { width: 54px; }
+  #kbd b { min-width: 54px; height: 44px; padding: 0 6px; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer;
+    border-radius: 10px; background: linear-gradient(#3a3f48, #2a2e35); border: 1px solid rgba(255,255,255,.22); box-shadow: 0 3px 0 #15181c;
+    font: 800 16px/1 system-ui, sans-serif; transition: transform .06s, background .1s; }
+  #kbd b small { font-size: 9px; font-weight: 600; color: rgba(255,255,255,.7); margin-top: 3px; white-space: nowrap; }
+  #kbd b:hover { border-color: rgba(255,255,255,.45); }
+  #kbd b.on { background: linear-gradient(#f5b800, #d39e00); color: #1a1a1a; transform: translateY(2px); box-shadow: 0 1px 0 #15181c; }
+  #kbd b.on small { color: #3a2e00; }
+  #kbd b.warn { background: linear-gradient(#c62828, #9b1c1c); }
+  @container (max-width: 900px) { #game.desk #kbd { transform: translateX(-50%) scale(.82); transform-origin: bottom center; } }
+  @container (max-width: 640px) { #game.desk #kbd { transform: translateX(-50%) scale(.66); } }
+  @media (orientation: portrait), (max-width: 620px) {
+    #game.desk #kbd { transform: translateX(-50%); width: calc(100% - 16px); box-sizing: border-box; flex-wrap: wrap; justify-content: center; gap: 6px 10px; padding: 6px 8px; bottom: 8px; }
+    #game.desk #kbd .kl { display: none; } #game.desk #kbd .kr { gap: 4px; } #game.desk #kbd .kr i { width: 38px; }
+    #game.desk #kbd b { min-width: 38px; height: 34px; font-size: 13px; padding: 0 3px; } #game.desk #kbd b small { font-size: 7.5px; }
+    #game.desk #wheelBox { display: none; } #game.desk .rbtns { bottom: 190px; } #game.desk .lbtns { bottom: 190px; } }
   .topbar { display: flex; align-items: center; justify-content: space-between; margin: 0 0 12px; }
   .brand { display: flex; align-items: center; gap: 8px; } .brand b { font-size: 19px; } .brand small { display: block; color: var(--muted); font-size: 12px; font-weight: 600; }
   .brand .logo { font-size: 30px; }
@@ -386,6 +412,17 @@
   </div>
   <div class="lbtns"><button class="ctlb rb" id="bMir" onclick="Drive.toggleMirrors()" title="Ko'zgular"><svg viewBox="0 0 24 24" class="i" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9c0-2 1.5-3.5 4-3.5h11c1.7 0 3 1.3 3 3v4c0 1.7-1.3 3-3 3H9c-3 0-6-2-6-4.5Z"/><path d="M3 12v6"/><path d="M15 8.5l2 2"/></svg></button><button class="ctlb rb" id="bBelt"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="4.5" r="2.5"/><path d="M6 21v-6.5a6 6 0 0 1 12 0V21"/><path d="M8.5 9.5 16 19"/><path d="M4 21h16"/></svg></button><button class="ctlb rb" id="bHorn" data-ic="megaphone"></button></div>
   <div id="gearbox"><button data-g="P">P</button><button data-g="R">R</button><button data-g="N">N</button><button data-g="D">D</button></div>
+  <!-- kompyuter: klaviatura paneli (tugmalar sichqoncha bilan ham bosiladi) -->
+  <div id="kbd">
+    <div class="kg"><span class="kl">Rul va pedallar</span>
+      <div class="kr"><i></i><b data-k="gas">W<small>↑ gaz</small></b><i></i></div>
+      <div class="kr"><b data-k="left">A<small>← rul</small></b><b data-k="brake">S<small>↓ tormoz</small></b><b data-k="right">D<small>→ rul</small></b></div></div>
+    <div class="kg"><span class="kl">Uzatma</span><div class="kr">
+      <b data-g="P">P</b><b data-g="R">R</b><b data-g="N">N</b><b data-g="D" title="Drive (D tugmasi rul bo'lgani uchun — F)">D<small>F</small></b></div></div>
+    <div class="kg"><span class="kl">Chiroqlar va boshqalar</span><div class="kr">
+      <b data-k="sigL">Q<small>◀ povorot</small></b><b data-k="sigR">E<small>povorot ▶</small></b><b data-k="haz">X<small>avariya</small></b></div>
+      <div class="kr"><b data-k="belt">B<small>kamar</small></b><b data-k="horn">H<small>signal</small></b><b data-k="cam">C<small>kamera</small></b><b data-k="mir">M<small>ko'zgu</small></b></div></div>
+  </div>
   <div class="pedal" id="pBrake">TORMOZ</div>
   <div class="pedal" id="pGas">GAZ</div>
   <!-- o'ng: avariya, kamera, burilish chiroqlari, rul -->
@@ -1471,26 +1508,54 @@ for (const [id, key] of [["pBrake", "brake"], ["pGas", "gas"]]) {
 document.querySelectorAll("#gearbox button").forEach(b => b.addEventListener("pointerdown", e => { e.preventDefault(); Drive.setGear(b.dataset.g); }));
 { const h = document.getElementById("bHorn");
   h.addEventListener("pointerdown", e => { e.preventDefault(); Drive.horn(true); }); h.addEventListener("pointerup", () => Drive.horn(false)); h.addEventListener("pointercancel", () => Drive.horn(false)); }
-// klaviatura: ↑ gaz, ↓/probel tormoz, ← → rul, P R N D uzatma, Q/E povorotnik, H signal, C kamera
-const KEYS = { ArrowLeft: "left", ArrowRight: "right" };
-addEventListener("keydown", e => {
-  if (!window.Drive?.run) return;
-  if (KEYS[e.key]) Drive.keys[KEYS[e.key]] = true;
-  else if (e.key === "ArrowUp") Drive.ctl.gas = 1;
-  else if (e.key === "ArrowDown" || e.key === " ") Drive.ctl.brake = 1;
-  else if ("prndPRND".includes(e.key) && e.key.length === 1) Drive.setGear(e.key.toUpperCase());
-  else if (e.key === "q" || e.key === "e") { if (!e.repeat) Drive.signal(e.key === "q" ? "L" : "R"); }
-  else if (e.key === "h") Drive.horn(true);
-  else if (e.key === "b" && !e.repeat) Drive.belt();
-  else if (e.key === "c" && !e.repeat) Drive.toggleCam();
-});
-addEventListener("keyup", e => {
+// klaviatura: W/↑ gaz, S/↓/probel tormoz, A D/← → rul, P R N F(D) uzatma, Q/E povorotnik, X avariya, B kamar, H signal, C kamera, M ko'zgu
+// Kompyuterda gaz va tormoz bosib turilganda asta-sekin kuchayadi (haqiqiy pedaldek), qo'yib yuborilganda tez qaytadi
+const KB = { gas: false, brake: false };
+const KMAP = { arrowleft: "left", a: "left", arrowright: "right", d: "right", arrowup: "gas", w: "gas", arrowdown: "brake", s: "brake", " ": "brake" };
+const keyName = e => { const c = e.code || ""; if (c.startsWith("Key")) return c.slice(3).toLowerCase(); if (c === "Space") return " "; return (e.key || "").toLowerCase(); };
+function kbDown(k, rep) {
+  if (!window.Drive?.run) return false;
+  const m = KMAP[k];
+  if (m === "left" || m === "right") Drive.keys[m] = true;
+  else if (m === "gas" || m === "brake") { KB[m] = true; if (!window.DESK) Drive.ctl[m] = 1; }
+  else if (rep) return true;
+  else if (k === "p" || k === "r" || k === "n") Drive.setGear(k.toUpperCase());
+  else if (k === "f") Drive.setGear("D");
+  else if (k === "q" || k === "e") Drive.signal(k === "q" ? "L" : "R");
+  else if (k === "x") Drive.hazard();
+  else if (k === "h") Drive.horn(true);
+  else if (k === "b") Drive.belt();
+  else if (k === "c") Drive.toggleCam();
+  else if (k === "m") Drive.toggleMirrors();
+  else return false;
+  return true;
+}
+function kbUp(k) {
   if (!window.Drive) return;
-  if (KEYS[e.key]) Drive.keys[KEYS[e.key]] = false;
-  else if (e.key === "ArrowUp") Drive.ctl.gas = 0;
-  else if (e.key === "ArrowDown" || e.key === " ") Drive.ctl.brake = 0;
-  else if (e.key === "h") Drive.horn(false);
-});
+  const m = KMAP[k];
+  if (m === "left" || m === "right") Drive.keys[m] = false;
+  else if (m === "gas" || m === "brake") { KB[m] = false; Drive.ctl[m] = 0; }
+  else if (k === "h") Drive.horn(false);
+}
+addEventListener("keydown", e => { if (e.ctrlKey || e.metaKey || e.altKey) return; if (kbDown(keyName(e), e.repeat)) e.preventDefault(); });
+addEventListener("keyup", e => kbUp(keyName(e)));
+addEventListener("blur", () => { KB.gas = KB.brake = false; });
+// pedal kuchi (kompyuter) va klaviatura panelidagi tugmalarni yoritish
+{ let last = 0;
+  const tick = now => { requestAnimationFrame(tick); const D = window.Drive; if (!D?.run || !window.DESK) { last = now; return; }
+    const dt = Math.min(0.05, (now - last) / 1000 || 0); last = now;
+    for (const k of ["gas", "brake"]) if (KB[k]) D.ctl[k] = Math.min(1, Math.max(0.25, D.ctl[k] + dt * (k === "brake" ? 1.6 : 0.9)));
+    const c = D.ctl, on = { gas: KB.gas, brake: KB.brake, left: D.keys.left, right: D.keys.right, sigL: c.sigL, sigR: c.sigR, haz: c.hazard, belt: c.belt, horn: c.horn, mir: D.mirrorsOn };
+    document.querySelectorAll("#kbd b[data-k]").forEach(b => { b.classList.toggle("on", !!on[b.dataset.k]); b.classList.toggle("warn", b.dataset.k === "belt" && !c.belt); });
+    document.querySelectorAll("#kbd b[data-g]").forEach(b => b.classList.toggle("on", c.gear === b.dataset.g)); };
+  requestAnimationFrame(tick); }
+// panel tugmalari sichqoncha bilan ham ishlaydi (bosib turish — gaz/tormoz/rul)
+{ const KEYOF = { gas: "w", brake: "s", left: "a", right: "d", sigL: "q", sigR: "e", haz: "x", belt: "b", horn: "h", cam: "c", mir: "m" };
+  document.querySelectorAll("#kbd b").forEach(b => {
+    const k = b.dataset.g ? (b.dataset.g === "D" ? "f" : b.dataset.g.toLowerCase()) : KEYOF[b.dataset.k];
+    b.addEventListener("pointerdown", e => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch (x) {} kbDown(k, false); });
+    const up = () => kbUp(k); b.addEventListener("pointerup", up); b.addEventListener("pointercancel", up);
+  }); }
 
 // ---------- ADMIN PANEL (faqat ADMIN_IDS dagi foydalanuvchilarga) ----------
 const askYes = msg => new Promise(r => tg && tg.showConfirm ? tg.showConfirm(msg, ok => r(ok)) : r(confirm(msg)));
