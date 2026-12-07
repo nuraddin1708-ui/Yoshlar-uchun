@@ -446,8 +446,8 @@ const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
 const toast = m => tg && tg.showAlert ? tg.showAlert(m) : alert(m);
 
 const Nav = {
-  tab: "learn",
-  tabs: [["learn", "book-open", "Darslar"], ["practice", "target", "Mashq"], ["video", "clapperboard", "Video"], ["rating", "trophy", "Reyting"], ["profile", "user", "Profil"]],
+  tab: "practice",
+  tabs: [["practice", "list-checks", "Menyu"], ["learn", "book-open", "Darslar"], ["video", "clapperboard", "Video"], ["rating", "trophy", "Reyting"], ["profile", "user", "Profil"]],
   go(t) {
     if (t === "video") return Feed.open();
     this.tab = t; scrollTo(0, 0); ({ learn: () => Learn.show(), practice: practiceView, rating: () => Rating.show(), profile: profileView })[t]();
@@ -567,7 +567,7 @@ const Learn = {
 // ---------- MASHQ ----------
 function practiceView() {
   app.innerHTML = `<div class="tabview">${topbar()}
-    <h1>Mashq</h1><p>O'zingiz tanlang: haydash, vaziyatlar yoki testlar.</p>
+    <h1>Menyu</h1><p>O'zingiz tanlang: haydash, vaziyatlar yoki testlar.</p>
     <button class="tile" onclick="carSelect()">${ib("car", "#2563eb")}<div><b>3D avtodrom</b><span>"B" toifaning 12 ta rasmiy mashqi — rul, pedallar, uzatma</span></div></button>
     <button class="tile" onclick="openSituations()">${ib("clapperboard", "#dc2626")}<div><b>3D vaziyatli savollar</b><span>Kim birinchi o'tadi? Xato javobda — to'qnashuv</span></div></button>
     <button class="tile" onclick="Test.start('practice')">${ib("book-open", "#7c3aed")}<div><b>Mavzu bo'yicha test</b><span>${QS.length} ta savol · ${new Set(QS.map(q => q.t)).size} ta mavzu</span></div></button>
@@ -949,7 +949,7 @@ const Legal = {
     const title = kind === "privacy" ? "Maxfiylik siyosati" : "Foydalanish shartlari";
     const body = kind === "privacy" ? `
       <p>Ushbu hujjat "Yo'l qoidasi | Biz bilan osonroq" Telegram boti va mini ilovasi (keyingi o'rinlarda — Ilova) qanday ma'lumotlarni yig'ishi va ulardan qanday foydalanishini tushuntiradi. Ma'lumotlarga mas'ul: <b class="noalif">${owner}</b>. Aloqa: <span class="noalif">${contact}</span>.</p>
-      <h3>1. Qanday ma'lumotlar olinadi</h3><p>• Telegram tomonidan beriladigan: Telegram ID, ism, foydalanuvchi nomi (@username).<br>• Ilovadagi faoliyat: darslar va testlar natijalari, XP, ketma-ket kunlar, avtodrom natijalari, imtihon sanasi (agar kiritsangiz), sozlamalar.<br>• To'lovlar: Telegram Stars orqali to'lov identifikatori, summasi va sanasi. Bank karta ma'lumotlari Ilovaga berilmaydi — to'lovni Telegram amalga oshiradi.<br>• Xatolar daftari va biletlar natijalari Telegram'ning bulutli xotirasida (CloudStorage) saqlanadi.</p>
+      <h3>1. Qanday ma'lumotlar olinadi</h3><p>• Telegram tomonidan beriladigan: Telegram ID, ism, foydalanuvchi nomi (@username).<br>• Ilovadagi faoliyat: darslar va testlar natijalari, XP, ketma-ket kunlar, avtodrom natijalari, imtihon sanasi (agar kiritsangiz), sozlamalar.<br>• Foydalanish statistikasi: qaysi ekran va bo'limlar ochilgani, asosiy qadamlar (test, dars yoki avtodrom boshlangan/tugagan, to'lov oynasi ochilgan) va ularning vaqti, botga qaysi buyruq yuborilgani, botni bloklaganingiz yoki blokdan chiqarganingiz. Xabarlaringiz matni bu statistikaga yozilmaydi. Bu ma'lumotlar Ilovani yaxshilash uchun umumlashtirilgan holda tahlil qilinadi; batafsil yozuvlar 90 kundan keyin o'chiriladi.<br>• To'lovlar: Telegram Stars orqali to'lov identifikatori, summasi va sanasi. Bank karta ma'lumotlari Ilovaga berilmaydi — to'lovni Telegram amalga oshiradi.<br>• Xatolar daftari va biletlar natijalari Telegram'ning bulutli xotirasida (CloudStorage) saqlanadi.</p>
       <h3>2. Nima uchun foydalaniladi</h3><p>Ilova xizmatlarini ko'rsatish (darslar, natijalar, reyting), to'lovlarni hisobga olish, kunlik eslatma yuborish (o'chirib qo'yish mumkin) va suiiste'molning oldini olish uchun.</p>
       <h3>3. Kimga beriladi</h3><p>Ma'lumotlar sotilmaydi va reklama maqsadida uchinchi shaxslarga berilmaydi. Ilova Telegram platformasida ishlaydi va Cloudflare xizmatida joylashgan. Haftalik reytingda faqat ismingiz (birinchi so'z) va XP ko'rsatiladi.</p>
       <h3>4. Saqlash va o'chirish</h3><p>Ma'lumotlar Ilovadan foydalanayotgan davringizda saqlanadi. Profil → "Profilni o'chirish" orqali ma'lumotlaringizni istalgan vaqt o'chirishingiz mumkin; bunda to'lov yozuvlari moliyaviy hisob uchun saqlanib qoladi.</p>
@@ -1374,7 +1374,7 @@ function carSelect() {
       yo'laklar o'lchami tanlangan mashinaning uzunligi va kengligiga qarab hisoblanadi.</p>
     <div class="explain">${ic("list-checks")} <b>Mashqlar:</b> 1) START; 2) piyodalar o'tish joyi; 3) estakada; 4) 90° burilishlar; 5) tor joyda qayrilib olish (boks);
       6) svetoforli chorraha; 7) ilon izi; 8) parallel parkovka; 9) temir yo'l kesishmasi; 10) tezlashish bo'lagi; 11) avariya holatda to'xtash; 12) FINISH.
-      Avtodromda tezlik — 20 km/soatgacha.</div>
+      Avtodromda tezlik — 20 km/soatgacha. Baho: 100 ball, o'tish uchun kamida 70; qo'pol xatoda imtihon to'xtaydi; vaqt — 15 daqiqa.</div>
     ${Object.entries(CARS).map(([id, c]) => `<button class="tile" onclick="Drive.start('${id}')">
       <span class="ic" style="width:34px;height:22px;border-radius:6px;background:#${c.color.toString(16).padStart(6, "0")};border:1px solid #888"></span>
       <div><b>${c.name}${c.model ? " · 3D model" : ""}</b><span>${c.len.toFixed(2)} × ${c.wid.toFixed(2)} m · ${{ sedan: "sedan", hatch: "xetchbek", van: "miniven" }[c.type]}</span></div></button>`).join("")}
@@ -1396,10 +1396,12 @@ function showDriveResult(passed, reason, time, score, log, pass) {
     <div class="card"><h3>${ic("map-pin")} Yurgan yo'lingiz</h3><canvas id="dmap" style="width:100%;border-radius:12px;background:#4a7c3a;display:block;margin-top:8px"></canvas>
       <p style="font-size:13px;margin-top:6px"><span style="color:#38bdf8">━</span> sizning yo'lingiz · <span style="color:#ef4444">●</span> xato qilingan joy (raqami ro'yxatdagidek)</p></div>
     <div class="card"><h3>${ic("list-checks")} Xatolaringiz</h3>
-      ${log.length ? log.map((x, k) => `<div class="rrow"><span class="n">${k + 1}</span><span class="nm" style="font-weight:600;font-size:14px">${esc(x.why)}</span><span class="xp" style="color:var(--bad)">−${x.p}</span></div>`).join("")
+      ${log.length ? log.map((x, k) => `<div class="rrow"><span class="n">${k + 1}</span><span class="nm" style="font-weight:600;font-size:14px">${esc(x.why)}</span><span class="xp" style="color:var(--bad);white-space:nowrap">${x.gross ? "qo'pol" : "−" + x.p}</span></div>`).join("")
         : `<p>Birorta ham xato yo'q — a'lo!</p>`}</div>
-    <div class="card"><h3>${ic("info")} Ball qanday hisoblanadi?</h3><p>100 balldan boshlanadi. Jiddiy xato (qizil chiroq, piyodaga yo'l bermaslik, STOP, kech tormoz) — −20,
-      o'rtacha (povorotnik, kamar, to'xtamaslik) — −10, yengil (bordyurga tegish, tezlik) — −5. O'tish uchun kamida ${pass} ball kerak.</p></div>
+    <div class="card"><h3>${ic("info")} Ball qanday hisoblanadi?</h3><p>100 balldan boshlanadi. <b>Qo'pol xato</b> (qizil chiroqda o'tish, piyodaga yo'l bermaslik, boks yoki parkovka mashqini bajarmaslik, yo'ldan chiqib ketish) — imtihon darhol to'xtaydi.
+      Jiddiy xato (temir yo'l oldida STOP'da to'xtamaslik, avariya signalida kech tormoz yoki to'xtamaslik, qarama-qarshi tasmaga chiqish) — −20,
+      o'rtacha (burilish chirog'i, kamar, estakada, tezlashish bo'lagi, finish) — −10, yengil (chiziq yoki bordyurga tegish, 20 km/soatdan oshish) — −5.
+      O'tish uchun kamida ${pass} ball kerak, vaqt — 15 daqiqa.${Drive.result?.practice ? " Alohida mashq faqat yengil xatolar bilan bajarilgan hisoblanadi." : ""}</p></div>
     <button class="btn" onclick="Drive.start()">Qaytadan</button>
     ${Drive.result?.practice ? `<button class="btn ghost" onclick="carSelect()">Boshqa mashq</button>` : ""}
     <button class="btn ghost" onclick="Mist.show()">${ic("notebook-pen")} Xatolar daftari</button>
@@ -1410,7 +1412,7 @@ function showDriveResult(passed, reason, time, score, log, pass) {
 
 // avtodrom xaritasi: yo'llar (drivable), yurilgan yo'l va xato joylari
 function drawDriveMap(log) {
-  const cv = document.getElementById("dmap"), C = Drive.course, R = Drive.result; if (!cv || !C) return;
+  const cv = document.getElementById("dmap"), C = Drive.course, R = Drive.result; if (!cv || !C || !R) return;
   const tr = R.track || [], pts = tr.concat(log.filter(x => x.x !== undefined).map(x => [x.x, x.z]));
   let x0 = C.bounds.X0, z0 = C.bounds.Z0, x1 = x0 + C.bounds.w, z1 = z0 + C.bounds.h;
   if (R.practice && pts.length) { x0 = Math.min(...pts.map(p => p[0])) - 25; x1 = Math.max(...pts.map(p => p[0])) + 25; z0 = Math.min(...pts.map(p => p[1])) - 25; z1 = Math.max(...pts.map(p => p[1])) + 25; }
@@ -1505,6 +1507,7 @@ const Admin = {
         ${card(s.active1, "faol (24 soat)")}${card(s.active7, "faol (7 kun)")}${card(s.paid, "to'lagan")}
         ${card(`${s.stars} ⭐`, "jami tushum")}${card(`${s.stars7} ⭐`, `7 kunda (${s.pays7} ta)`)}${card(s.gift, "sovg'a")}
         ${card(s.avgTest ? `${s.avgTest}/20` : "—", "o'rtacha test")}${card(s.drivers, "avtodromdan o'tgan")}${card(s.blocked, "botni bloklagan")}${card(s.banned, "admin bloklagan")}</div>
+      ${window.Churn ? `<button class="tile" onclick="Churn.open()">${ib("log-out", "#dc2626")}<div><b>Foydalanuvchilar qayerda ketadi</b><span>Voronka, oxirgi ekran, qaytib kelish (D1/D7/D30), botni bloklaganlar</span></div></button>` : ""}
       <div class="explain"><b>💳 To'lov rejimi</b>
         <div class="arow"><select id="aMode"><option value="required">Majburiy — to'liq versiya pullik</option><option value="optional">Ixtiyoriy — hammasi bepul, xohlagan qo'llab-quvvatlaydi</option></select>
           <button class="btn" onclick="Admin.mode()">Saqlash</button></div>
@@ -1693,5 +1696,6 @@ new MutationObserver(ms => { for (const m of ms) { if (m.type === "characterData
 
 load();
 </script>
+<script src="kuzatuv.js"></script>
 </body>
 </html>
