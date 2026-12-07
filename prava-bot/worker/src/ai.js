@@ -29,7 +29,7 @@ function buildIndex(questions) {
 
 // so'zlashuvdagi so'zlarni avtotestdagi rasmiy atamaga yaqinlashtirish
 const SYN = [[/shahar\w*|qishloq\w*/g, "aholi yashaydigan joy"], [/svetafor|svetofr/g, "svetofor"], [/prava/g, "haydovchilik guvohnoma"],
-  [/gai|ypx|dan\b/g, "yo'l patrul xizmati"], [/obgon\w*/g, "quvib o'tish"], [/povorot\w*/g, "burilish ko'rsatkich"], [/peshexod\w*/g, "piyoda"],
+  [/\b(gai|ypx)\b/g, "yo'l patrul xizmati"], [/obgon\w*/g, "quvib o'tish"], [/povorot\w*/g, "burilish ko'rsatkich"], [/peshexod\w*/g, "piyoda"],
   [/zebra/g, "piyodalar o'tish joyi"], [/razvorot\w*/g, "qayrilib olish"], [/stoyanka|parkovka/g, "to'xtab turish"], [/shtraf/g, "jarima"]];
 const expand = t => { let x = norm(t); for (const [re, to] of SYN) x = x.replace(re, m => m + " " + to); return x; };
 
