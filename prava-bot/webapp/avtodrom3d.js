@@ -20,7 +20,305 @@ const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
 const modelCache = {};
 function loadModel(name) { return modelCache[name] ||= loader.loadAsync(`models/${name}.glb`).then(g => g.scene); }
 
-// 3D modelni yuklab, real uzunlikka masshtablaydi va g guruhiga joylaydi
+// ---------- MASHINA GRAFIKASI: materiallar, aks ettirish, chiroqlar ----------
+// Zaif telefonlarda (≤ 4 yadro yoki ≤ 2 GB xotira) yaltiroq lak qatlami (clearcoat) o'chiriladi
+const LOWQ = typeof navigator !== "undefined" && ((navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 2);
+let ENV = null;   // mashina bo'yog'i va oynalari uchun arzon aks ettirish xaritasi (PMREM, bir marta yasaladi)
+export function setCarEnv(renderer) {
+  if (ENV || !renderer) return ENV;
+  const s = new THREE.Scene(), geo = new THREE.SphereGeometry(10, 24, 12), p = geo.attributes.position, col = [];
+  const top = new THREE.Color(0x5d8fcf), hor = new THREE.Color(0xdfe9f2), gnd = new THREE.Color(0x3f4a38), c = new THREE.Color();
+  for (let i = 0; i < p.count; i++) { const y = p.getY(i) / 10;
+    if (y > 0) c.copy(hor).lerp(top, Math.pow(y, 0.55)); else c.copy(hor).lerp(gnd, Math.min(1, -y * 5)); col.push(c.r, c.g, c.b); }
+  geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  s.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
+  // yorug' panellar: quyosh va osmon "softbox"i — bo'yoqda yaltiroq yo'llar beradi
+  const lm = new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 4.8, 4.4), side: THREE.DoubleSide });
+  const sun = new THREE.Mesh(new THREE.CircleGeometry(1.2, 16), lm); sun.position.setFromSphericalCoords(9, THREE.MathUtils.degToRad(55), THREE.MathUtils.degToRad(200)); sun.lookAt(0, 0, 0);
+  const box = new THREE.Mesh(new THREE.PlaneGeometry(9, 2.5), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, 1.7, 1.8), side: THREE.DoubleSide }));
+  box.position.y = 9; box.rotation.x = Math.PI / 2; s.add(sun, box);
+  const pm = new THREE.PMREMGenerator(renderer); ENV = pm.fromScene(s, 0.03).texture; pm.dispose();
+  s.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); });
+  return ENV;
+}
+// lak bo'yoq: oq/och ranglar — metallsiz, to'q ranglar — "metallik"
+export function paintMat(color, extra = {}) {
+  const c = new THREE.Color(color), lum = c.r * 0.3 + c.g * 0.6 + c.b * 0.1;
+  const m = new (LOWQ ? THREE.MeshStandardMaterial : THREE.MeshPhysicalMaterial)({ color, metalness: lum > 0.6 ? 0.05 : 0.45, roughness: lum > 0.6 ? 0.32 : 0.38, envMap: ENV, envMapIntensity: 1, ...extra });
+  if (!LOWQ) Object.assign(m, { clearcoat: 1, clearcoatRoughness: 0.07 });
+  return m;
+}
+function carMats(spec) {
+  const S = (o) => new THREE.MeshStandardMaterial({ envMap: ENV, ...o });
+  return {
+    paint: paintMat(spec.color),
+    glass: S({ color: 0x0a0f15, metalness: 0, roughness: 0.04, envMapIntensity: 2.2 }),
+    trim: S({ color: 0x0f1011, metalness: 0.1, roughness: 0.55, envMapIntensity: 0.6 }),
+    under: new THREE.MeshStandardMaterial({ color: 0x0c0c0c, roughness: 0.95 }),
+    chrome: S({ color: 0xd9dee3, metalness: 1, roughness: 0.12 }),
+    bezel: S({ color: 0x2c3035, metalness: 0.7, roughness: 0.22 }),
+    rim: S({ color: 0xb8bdc3, metalness: 0.85, roughness: 0.27 }),
+    tyre: new THREE.MeshStandardMaterial({ color: 0x171717, roughness: 0.9, side: THREE.DoubleSide }),
+  };
+}
+
+// bir nechta geometriyani bitta (indekssiz, position + normal) geometriyaga birlashtiradi — kam draw call
+function mergeGeo(list) {
+  let n = 0; const gs = list.map(g => { g = g.index ? g.toNonIndexed() : g; if (!g.attributes.normal) g.computeVertexNormals(); n += g.attributes.position.count; return g; });
+  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3); let o = 0;
+  for (const g of gs) { pos.set(g.attributes.position.array, o); nor.set(g.attributes.normal.array, o); o += g.attributes.position.count * 3; }
+  const r = new THREE.BufferGeometry(); r.setAttribute("position", new THREE.BufferAttribute(pos, 3)); r.setAttribute("normal", new THREE.BufferAttribute(nor, 3));
+  return r;
+}
+// yumaloq burchakli yassi plastinka (chiroq oynasi, panjara, nomer): +z tomonga qaragan
+function plateGeo(w, h, d = 0.02, r = Math.min(w, h) * 0.35) {
+  const s = new THREE.Shape(), x = w / 2, y = h / 2;
+  s.moveTo(-x + r, -y); s.lineTo(x - r, -y); s.quadraticCurveTo(x, -y, x, -y + r); s.lineTo(x, y - r); s.quadraticCurveTo(x, y, x - r, y);
+  s.lineTo(-x + r, y); s.quadraticCurveTo(-x, y, -x, y - r); s.lineTo(-x, -y + r); s.quadraticCurveTo(-x, -y, -x + r, -y);
+  return new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: false, curveSegments: 3 }).translate(0, 0, -d / 2);
+}
+// geometriyani p nuqtaga, +z ni n normal bo'yicha qaratib joylaydi
+const _up = new THREE.Vector3(0, 1, 0), _m4 = new THREE.Matrix4();
+function placeGeo(geo, p, n) { _m4.lookAt(n, new THREE.Vector3(), Math.abs(n.y) > 0.95 ? new THREE.Vector3(0, 0, -1) : _up).setPosition(p); return geo.applyMatrix4(_m4); }
+// sirtga nur: mashina tashqarisidan ichkariga, birinchi tegish nuqtasi va tashqi normal (g mahalliy koordinatalarida)
+const _ray = new THREE.Raycaster();
+function hitSurf(g, objs, o, d) {
+  g.updateMatrixWorld(true); const inv = g.matrixWorld.clone().invert();
+  _ray.set(o.clone().applyMatrix4(g.matrixWorld), d.clone().transformDirection(g.matrixWorld));
+  const h = _ray.intersectObjects(objs, true).find(h => h.face && h.object.visible); if (!h) return null;
+  const n = h.face.normal.clone().transformDirection(h.object.matrixWorld).transformDirection(inv);
+  if (n.dot(d) > 0) n.negate();   // ikki tomonlama materialda ichki normal bo'lishi mumkin
+  return { p: h.point.applyMatrix4(inv), n };
+}
+// yaltirash (glow) uchun dumaloq tekstura — bitta, keshlangan
+let GLOW = null;
+function glowTex() {
+  if (GLOW) return GLOW;
+  const c = document.createElement("canvas"); c.width = c.height = 64; const g = c.getContext("2d"), r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  r.addColorStop(0, "rgba(255,255,255,1)"); r.addColorStop(0.25, "rgba(255,255,255,0.55)"); r.addColorStop(1, "rgba(255,255,255,0)");
+  g.fillStyle = r; g.fillRect(0, 0, 64, 64); GLOW = new THREE.CanvasTexture(c); GLOW.colorSpace = THREE.SRGBColorSpace; return GLOW;
+}
+// mashina tagidagi yumshoq soya (kontakt soyasi)
+let SHADOW = null;
+function contactShadow(W, L) {
+  if (!SHADOW) { const c = document.createElement("canvas"); c.width = 64; c.height = 128; const g = c.getContext("2d");
+    g.setTransform(1, 0, 0, 2, 0, 0); const r = g.createRadialGradient(32, 32, 4, 32, 32, 32);
+    r.addColorStop(0, "rgba(0,0,0,0.85)"); r.addColorStop(0.55, "rgba(0,0,0,0.6)"); r.addColorStop(1, "rgba(0,0,0,0)");
+    g.fillStyle = r; g.fillRect(0, 0, 64, 64); SHADOW = new THREE.CanvasTexture(c); }
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(W * 1.3, L * 1.12), new THREE.MeshBasicMaterial({ map: SHADOW, transparent: true, depthWrite: false, opacity: 0.75, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  m.rotation.x = -Math.PI / 2; m.position.y = 0.02; m.renderOrder = 1; return m;
+}
+// O'zbekiston davlat raqami (namuna: 01 A 777 AA)
+let PLATE = null;
+function plateTex() {
+  if (PLATE) return PLATE;
+  const c = document.createElement("canvas"); c.width = 256; c.height = 56; const g = c.getContext("2d");
+  g.fillStyle = "#fff"; g.fillRect(0, 0, 256, 56); g.strokeStyle = "#111"; g.lineWidth = 4; g.strokeRect(2, 2, 252, 52);
+  g.fillRect?.call(g, 0, 0, 0, 0); g.fillStyle = "#111"; g.fillRect(52, 6, 3, 44);
+  g.font = "bold 36px Arial, sans-serif"; g.textBaseline = "middle"; g.fillText("01", 8, 30); g.fillText("A 777 AA", 62, 30);
+  [["#0099b5", 8], ["#fff", 14], ["#1eb53a", 20]].forEach(([cl, y]) => { g.fillStyle = cl; g.fillRect(222, y, 26, 6); });
+  g.fillStyle = "#111"; g.font = "bold 13px Arial, sans-serif"; g.fillText("UZ", 225, 40);
+  PLATE = new THREE.CanvasTexture(c); PLATE.colorSpace = THREE.SRGBColorSpace; return PLATE;
+}
+
+// Chiroqlar joylashuvi (metr): x — yarim kenglikdan ulush, y — balandlik; F — old, R — orqa, S — yon (z — o'qdan ulush)
+// k: head (fara + kunduzgi chiroq), ind (povorotnik), tail (gabarit + tormoz), rev (orqaga yurish), chm (3-tormoz chirog'i)
+const LAMPS = {
+  sedan: [["F", "head", 0.62, 0.68, 0.4, 0.15], ["F", "ind", 0.84, 0.6, 0.1, 0.05], ["R", "tail", 0.66, 0.93, 0.3, 0.1], ["R", "ind", 0.66, 0.855, 0.3, 0.05],
+    ["R", "rev", 0.66, 0.8, 0.24, 0.045], ["R", "chm", 0, 1.08, 0.24, 0.03], ["S", "ind", -0.19, 0.78, 0.08, 0.03]],
+  hatch: [["F", "head", 0.6, 0.77, 0.42, 0.19], ["F", "ind", 0.8, 0.64, 0.1, 0.05], ["R", "tail", 0.83, 1.07, 0.15, 0.13], ["R", "ind", 0.83, 0.975, 0.15, 0.07],
+    ["R", "rev", 0.83, 0.91, 0.14, 0.055], ["R", "chm", 0, 1.47, 0.28, 0.03], ["S", "ind", -0.2, 0.8, 0.08, 0.03]],
+  van: [["F", "head", 0.66, 0.78, 0.26, 0.16], ["F", "ind", 0.66, 0.66, 0.26, 0.06], ["R", "tail", 0.85, 0.86, 0.14, 0.16], ["R", "ind", 0.85, 0.72, 0.14, 0.1],
+    ["R", "rev", 0.85, 0.62, 0.14, 0.07], ["S", "ind", -0.15, 0.75, 0.08, 0.03]],
+  // 3D modellar: o'z chiroqlari bor, ustidan faqat yonganda ko'rinadigan nurli qatlam (o'rinlar ekran rasmlari bo'yicha tekshirilgan)
+  gentra: [["F", "ind", 0.85, 0.70, 0.1, 0.06], ["R", "tail", 0.72, 0.93, 0.3, 0.1], ["R", "ind", 0.72, 0.86, 0.26, 0.05], ["R", "rev", 0.55, 0.88, 0.12, 0.05],
+    ["R", "chm", 0, 1.12, 0.22, 0.03], ["S", "ind", -0.19, 0.8, 0.08, 0.03]],
+  malibu: [["F", "ind", 0.84, 0.74, 0.12, 0.05], ["R", "tail", 0.74, 0.95, 0.34, 0.08], ["R", "ind", 0.74, 0.89, 0.3, 0.045], ["R", "rev", 0.5, 0.9, 0.14, 0.04],
+    ["R", "chm", 0, 1.16, 0.22, 0.03], ["S", "ind", -0.185, 0.82, 0.08, 0.03]],
+  damas: [["F", "ind", 0.72, 0.62, 0.14, 0.06], ["R", "tail", 0.86, 0.95, 0.12, 0.14], ["R", "ind", 0.86, 0.8, 0.12, 0.1], ["R", "rev", 0.86, 0.68, 0.12, 0.07],
+    ["S", "ind", -0.15, 0.78, 0.08, 0.03]],
+};
+// chiroq materiallari va boshqaruv: car.userData.lights.set({ left, right, hazard, brake, reverse })
+// left/right/hazard — shu daqiqada yonib turganmi (miltillash fazasini chaqiruvchi beradi)
+function makeLights(g) {
+  const E = (col, em, i) => new THREE.MeshStandardMaterial({ color: col, emissive: em, emissiveIntensity: i, roughness: 0.2, metalness: 0, envMap: ENV, envMapIntensity: 0.4 });
+  const mats = { L: E(0x6a3204, 0xff8a00, 0), R: E(0x6a3204, 0xff8a00, 0), tail: E(0x5a0606, 0xff0500, 0.5), chm: E(0x3a0505, 0xff0500, 0), rev: E(0xd8dde2, 0xffffff, 0), head: E(0xc9d3de, 0xfff4e0, 0.35) };
+  const ON = { L: 5, R: 5, tail: 2.6, chm: 2.6, rev: 2.5 }, OFF = { L: 0, R: 0, tail: 0.5, chm: 0, rev: 0 };
+  const st = {}, L = { mats, meshes: { L: [], R: [], tail: [], chm: [], rev: [] }, glow: { L: [], R: [], tail: [], chm: [], rev: [] }, hideOff: false,
+    set(s) {
+      const want = { L: !!(s.left || s.hazard), R: !!(s.right || s.hazard), tail: !!s.brake, chm: !!s.brake, rev: !!s.reverse };
+      for (const k in want) { if (st[k] === want[k]) continue; st[k] = want[k];
+        mats[k].emissiveIntensity = want[k] ? ON[k] : OFF[k];
+        L.glow[k].forEach(q => q.visible = want[k]); if (L.hideOff) L.meshes[k].forEach(q => q.visible = want[k]); }
+    },
+    reset() { for (const k in st) delete st[k]; } };
+  g.userData.lights = L; return L;
+}
+// chiroqlarni kuzov sirtiga joylaydi (nur bilan): hideOff — 3D modelda o'chiq chiroq ko'rinmaydi (modelning o'z chirog'i qoladi)
+function buildLamps(g, objs, spec, layout, hideOff) {
+  const L = g.userData.lights, W = spec.wid, Lh = spec.len, old = g.getObjectByName("lamps"); if (old) { g.remove(old); old.traverse(q => q.geometry?.dispose()); }
+  const grp = new THREE.Group(); grp.name = "lamps"; g.add(grp); L.hideOff = hideOff;
+  for (const k in L.meshes) { L.meshes[k] = []; L.glow[k] = []; }
+  const parts = {}, glowCol = { L: 0xffa020, R: 0xffa020, tail: 0xff2a1a, chm: 0xff2a1a, rev: 0xffffff }, gsz = { L: 0.42, R: 0.42, tail: 0.5, chm: 0.32, rev: 0.32 };
+  for (const [side, kind, xf, y, w, h] of layout) {
+    if (hideOff && kind === "head") continue;
+    for (const sx of xf === 0 && side !== "S" ? [0] : [-1, 1]) {
+      let hit;
+      if (side === "S") hit = hitSurf(g, objs, new THREE.Vector3(sx * W, y, xf * Lh), new THREE.Vector3(-sx, 0, 0));
+      else { const fz = side === "F" ? -1 : 1; hit = hitSurf(g, objs, new THREE.Vector3(sx * xf * W / 2, y, fz * Lh), new THREE.Vector3(0, 0, -fz)); }
+      if (!hit) continue;
+      const key = kind === "ind" ? (sx < 0 ? "L" : "R") : kind === "chm" ? "chm" : kind;
+      if (side !== "S") { hit.n.z += (side === "F" ? -0.5 : 0.5); hit.n.normalize(); }   // chiroq oynasi ko'proq oldinga/orqaga qarasin
+      const p = hit.p.clone().addScaledVector(hit.n, hideOff ? 0.012 : 0.008);
+      if (!hideOff && kind !== "chm") (parts.bezel ||= []).push(placeGeo(plateGeo(w + 0.025, h + 0.02, 0.012), hit.p.clone().addScaledVector(hit.n, 0.003), hit.n));
+      (parts[key] ||= []).push(placeGeo(plateGeo(w, h, 0.014), p, hit.n));
+      if (glowCol[key] !== undefined) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: glowCol[key], blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+        sp.position.copy(p).addScaledVector(hit.n, 0.04); sp.scale.setScalar(gsz[key] * (side === "S" ? 0.6 : 1)); sp.visible = false; grp.add(sp); L.glow[key].push(sp); }
+    }
+  }
+  for (const k in parts) { const m = new THREE.Mesh(mergeGeo(parts[k]), k === "bezel" ? g.userData.mats?.bezel || L.mats.tail : L.mats[k]);
+    grp.add(m); if (L.meshes[k]) { L.meshes[k].push(m); if (hideOff) m.visible = false; } }
+  L.reset();
+}
+
+// ---------- PROTSEDURAL MASHINA (Cobalt, Spark; 3D model yuklanmaguncha boshqalar ham) ----------
+// Yon profil: s — oldidan orqagacha ulush (0..1), qiymat — metr. top — kuzov ust chizig'i (kapot, belbog' chizig'i, yukxona),
+// bot — pastki chiziq, wid — yarim kenglikdan ulush (tepadan qaraganda burchaklar yumaloq). gh — oyna qismi:
+// a → a2 old oyna, a2 → c2 tom, c2 → c orqa oyna; bp — o'rta (B) ustun, side — yon oynalar tugaydigan joy; doors — eshik choklari
+const SHAPE = {
+  sedan: { top: [[0, 0.63], [0.01, 0.69], [0.03, 0.735], [0.09, 0.78], [0.2, 0.86], [0.29, 0.93], [0.34, 0.95], [0.7, 0.99], [0.78, 1.02], [0.95, 1.03], [0.985, 0.98], [1, 0.87]],
+    bot: [[0, 0.3], [0.03, 0.25], [0.1, 0.21], [0.9, 0.21], [0.97, 0.27], [1, 0.4]],
+    wid: [[0, 0.8], [0.012, 0.89], [0.04, 0.96], [0.1, 0.99], [0.2, 1], [0.85, 1], [0.95, 0.97], [0.99, 0.9], [1, 0.8]],
+    roof: 1.475, gh: { a: 0.3, a2: 0.47, c2: 0.69, c: 0.835, bp: [0.535, 0.555], side: 0.675 }, doors: [0.305, 0.545, 0.705], tyre: 0.31, tw: 0.2, rim: 0.19, spokes: 5 },
+  hatch: { top: [[0, 0.65], [0.012, 0.72], [0.035, 0.77], [0.1, 0.83], [0.2, 0.9], [0.26, 0.94], [0.32, 0.95], [0.75, 1.0], [0.9, 1.03], [0.965, 1.04], [0.99, 0.99], [1, 0.9]],
+    bot: [[0, 0.32], [0.03, 0.26], [0.12, 0.21], [0.88, 0.21], [0.97, 0.28], [1, 0.45]],
+    wid: [[0, 0.79], [0.015, 0.89], [0.05, 0.96], [0.12, 0.99], [0.22, 1], [0.86, 1], [0.95, 0.97], [0.99, 0.91], [1, 0.84]],
+    roof: 1.485, gh: { a: 0.26, a2: 0.475, c2: 0.925, c: 0.985, bp: [0.535, 0.56], side: 0.825 }, doors: [0.31, 0.55, 0.72], tyre: 0.29, tw: 0.17, rim: 0.18, spokes: 8 },
+  van: { top: [[0, 0.62], [0.02, 0.9], [0.05, 0.98], [1, 0.98]], bot: [[0, 0.32], [0.04, 0.24], [0.96, 0.24], [1, 0.32]],
+    wid: [[0, 0.9], [0.03, 0.98], [0.08, 1], [0.97, 1], [1, 0.95]],
+    roof: 1.86, gh: { a: 0.035, a2: 0.17, c2: 0.985, c: 1.0, bp: [0.42, 0.44], side: 0.99 }, doors: [0.2, 0.44, 0.75], tyre: 0.27, tw: 0.16, rim: 0.16, spokes: 6 },
+};
+const lerpP = (P, s) => { if (s <= P[0][0]) return P[0][1]; for (let i = 1; i < P.length; i++) if (s <= P[i][0]) { const [a, va] = P[i - 1], [b, vb] = P[i]; return va + (vb - va) * (s - a) / (b - a); } return P[P.length - 1][1]; };
+// kuzov kesimi (o'ng yarmi, pastki markazdan ustki markazgacha 15 nuqta): yumaloq burchaklar, tepaga torayish (tumblehome)
+function bodyHalf(w, y0, y1, crown) {
+  const h = y1 - y0, rb = Math.min(0.07, h * 0.25), rt = Math.min(0.14, h * 0.4), wt = w - 0.05 * Math.min(1, h / 0.5), R = [[0, y0], [(w - rb) * 0.5, y0]], d = Math.PI / 180;
+  for (const a of [-90, -60, -30, 0]) R.push([w - rb + rb * Math.cos(a * d), y0 + rb + rb * Math.sin(a * d)]);
+  for (const t of [0.3, 0.6, 0.85]) R.push([w + (wt - w) * t * t, y0 + rb + (h - rb - rt) * t]);
+  for (const a of [0, 30, 60, 90]) R.push([wt - rt + rt * Math.cos(a * d), y1 - rt + rt * Math.sin(a * d)]);
+  R.push([(wt - rt) * 0.5, y1 + crown * 0.75], [0, y1 + crown]);
+  return R;
+}
+// kesimlar bo'ylab sirt (loft): groupOf(k, j) — k va k+1 kesim orasidagi j-bo'lak qaysi materialga tegishli
+function loft(rings, zs, closed, flip, groupOf, nG, caps) {
+  const n = rings[0].length, pos = [], idx = Array.from({ length: nG }, () => []);
+  rings.forEach((r, k) => r.forEach(([x, y]) => pos.push(x, y, zs[k])));
+  const segs = closed ? n : n - 1;
+  for (let k = 0; k < rings.length - 1; k++) for (let j = 0; j < segs; j++) {
+    const a = k * n + j, b = k * n + (j + 1) % n, c = a + n, d = b + n, I = idx[groupOf(k, j)];
+    flip ? I.push(a, c, b, b, c, d) : I.push(a, b, c, b, d, c);
+  }
+  if (caps) for (const k of [0, rings.length - 1]) {   // uchlarini yopish (markazdan yelpig'ich)
+    const r = rings[k]; let cx = 0, cy = 0; r.forEach(([x, y]) => { cx += x / n; cy += y / n; }); const ci = pos.length / 3; pos.push(cx, cy, zs[k]);
+    for (let j = 0; j < n; j++) { const a = k * n + j, b = k * n + (j + 1) % n; k === 0 ? idx[0].push(ci, b, a) : idx[0].push(ci, a, b); }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  const all = []; idx.forEach((I, gi) => { g.addGroup(all.length, I.length, gi); all.push(...I); }); g.setIndex(all); g.computeVertexNormals();
+  return g;
+}
+function wheel(sh, sx) {
+  const R = sh.tyre, tw = sh.tw, rr = sh.rim, c = 0.04, prof = [], d = Math.PI / 180;
+  prof.push(new THREE.Vector2(rr, -tw / 2));
+  for (const a of [-90, -60, -30, 0]) prof.push(new THREE.Vector2(R - c + c * Math.cos(a * d), -tw / 2 + c + c * Math.sin(a * d)));
+  for (const a of [0, 30, 60, 90]) prof.push(new THREE.Vector2(R - c + c * Math.cos(a * d), tw / 2 - c + c * Math.sin(a * d)));
+  prof.push(new THREE.Vector2(rr, tw / 2));
+  const tyre = mergeGeo([new THREE.LatheGeometry(prof, 22).rotateZ(-Math.PI / 2),
+    new THREE.CylinderGeometry(rr, rr, tw * 0.9, 18, 1, true).rotateZ(-Math.PI / 2),           // gardish (ichi qora)
+    new THREE.CircleGeometry(rr, 18).rotateY(Math.PI / 2).translate(-tw * 0.05, 0, 0)]);      // tormoz diski tomoni
+  const parts = [new THREE.TorusGeometry(rr, 0.013, 5, 22).rotateY(Math.PI / 2).translate(tw * 0.42, 0, 0),
+    new THREE.CylinderGeometry(rr * 0.27, rr * 0.33, 0.05, 12).rotateZ(-Math.PI / 2).translate(tw * 0.36, 0, 0)];
+  for (let i = 0; i < sh.spokes; i++) { const a = i / sh.spokes * Math.PI * 2;
+    parts.push(new THREE.BoxGeometry(0.03, rr * 0.72, sh.spokes > 6 ? 0.03 : 0.055).translate(tw * 0.33, rr * 0.6, 0).rotateX(a)); }
+  const w = new THREE.Group(); w.add(new THREE.Mesh(tyre, null), new THREE.Mesh(mergeGeo(parts), null)); w.scale.x = sx;
+  return w;
+}
+function procCar(spec) {
+  const g = new THREE.Group(), L = spec.len, W = spec.wid, sh = SHAPE[spec.type] || SHAPE.sedan, M = g.userData.mats = carMats(spec), G = sh.gh;
+  const zOf = s => -L / 2 + s * L, wz = [0.5 - spec.wb / 2 / L, 0.5 + spec.wb / 2 / L], Ra = sh.tyre + 0.065;
+  const at = s => { let y0 = lerpP(sh.bot, s); for (const c of wz) { const dz = (s - c) * L; if (Math.abs(dz) < Ra) y0 = Math.max(y0, sh.tyre + Math.sqrt(Ra * Ra - dz * dz)); }
+    return { w: W / 2 * lerpP(sh.wid, s), y0, y1: lerpP(sh.top, s) }; };
+  // kesim o'rinlari: uchlarda va g'ildirak o'yiqlarida zichroq
+  let ss = [0, 0.004, 0.012, 0.025, 0.04, 0.06, 0.09, 0.13, 0.18, 0.23, 0.27, 0.32, 0.37, 0.43, 0.5, 0.57, 0.63, 0.69, 0.74, 0.8, 0.85, 0.9, 0.93, 0.955, 0.975, 0.988, 0.996, 1];
+  for (const c of wz) for (let i = -8; i <= 8; i++) ss.push(c + i / 8 * (Ra + 0.004) / L);
+  ss = ss.filter(s => s >= 0 && s <= 1).sort((a, b) => a - b).filter((s, i, a) => i === 0 || s - a[i - 1] > 0.003);
+  const full = R => [...R, ...R.slice(1, 14).reverse().map(([x, y]) => [-x, y])];
+  const halves = ss.map(s => { const q = at(s); return bodyHalf(q.w, q.y0, q.y1, 0.025); });
+  const body = new THREE.Mesh(loft(halves.map(full), ss.map(zOf), true, false, (k, j) => (j <= 2 || j >= 25 ? 1 : 0), 2, true), [M.paint, M.under]);
+  g.add(body);
+  const surfX = (s, y) => { const R = bodyHalf(at(s).w, at(s).y0, at(s).y1, 0.025); for (let i = 3; i < 13; i++) { const [x0, y0] = R[i - 1], [x1, y1] = R[i]; if (y >= y0 && y <= y1) return x0 + (x1 - x0) * (y - y0) / (y1 - y0 || 1); } return R[8][0]; };
+  // oyna qismi (greenhouse): yon oynalar, old va orqa oyna, tom, ustunlar
+  const belt = s => at(s).y1 - 0.065, roofAt = s => sh.roof - 0.03 * ((s - (G.a2 + G.c2) / 2) / ((G.c2 - G.a2) / 2)) ** 2;
+  const ease = t => 1 - (1 - Math.max(0, Math.min(1, t))) ** 1.6;
+  let gs = []; for (let i = 0; i <= 6; i++) gs.push(G.a + (G.a2 - G.a) * i / 6); for (let i = 1; i < 7; i++) gs.push(G.a2 + (G.c2 - G.a2) * i / 7); for (let i = 0; i <= 5; i++) gs.push(G.c2 + (G.c - G.c2) * i / 5);
+  gs.push(...G.bp, G.side); gs = gs.sort((a, b) => a - b).filter((s, i, a) => i === 0 || s - a[i - 1] > 0.002);
+  const ghRings = gs.map(s => {
+    const yb = belt(s), H = roofAt(Math.max(G.a2, Math.min(G.c2, s))) - yb, f = s < G.a2 ? ease((s - G.a) / (G.a2 - G.a)) : s > G.c2 ? ease((G.c - s) / (G.c - G.c2)) : 1;
+    const h = Math.max(0.004, H * f), wb = at(s).w - 0.075, wt = wb - 0.15 * Math.min(1, h / 0.3), rc = Math.min(0.1, h * 0.5), yt = yb + h, d = Math.PI / 180, R = [];
+    for (const t of [0, 0.07, 0.5, 1]) R.push([wb + (wt - wb) * t, yb + (h - rc) * t]);
+    for (const a of [30, 60, 90]) R.push([wt - rc + rc * Math.cos(a * d), yt - rc + rc * Math.sin(a * d)]);
+    R.push([(wt - rc) * 0.5, yt + 0.03 * f], [0, yt + 0.04 * f]);
+    return [...R.slice(0, 8).map(([x, y]) => [-x, y]), R[8], ...R.slice(0, 8).reverse()];
+  });
+  const ghGroup = (k, j) => {
+    const s = (gs[k] + gs[k + 1]) / 2, q = j < 8 ? j : 15 - j, reg = s < G.a2 ? 0 : s < G.c2 ? 1 : 2;
+    if (q >= 6) return reg === 1 ? 0 : 1;                       // tom — bo'yoq; old/orqa oyna — oyna
+    if (q >= 3) return 0;                                       // ustunlar (A, C) — bo'yoq
+    if (s > G.bp[0] && s < G.bp[1]) return 2;                   // B ustun — qora
+    if (s > G.side || reg === 2) return 0;                      // C/D ustun
+    return q === 0 ? 2 : 1;                                     // pastki zichlagich — qora, qolgani yon oyna
+  };
+  const gh = new THREE.Mesh(loft(ghRings, gs.map(zOf), false, true, ghGroup, 3, false), [M.paint, M.glass, M.trim]);
+  g.add(gh);
+  // mayda detallar: eshik choklari, tutqichlar, ko'zgular, panjara, nomer — material bo'yicha birlashtiriladi
+  const P = { trim: [], paint: [], chrome: [], glass: [] };
+  for (const sx of [-1, 1]) {
+    for (const s of sh.doors) {      // eshik choklari: kuzov kesimi bo'ylab ingichka qora tasma
+      const R = bodyHalf(at(s).w, at(s).y0, at(s).y1, 0.025), pts = R.slice(3, 12).filter(([, y]) => y > at(s).y0 + 0.05 && y < at(s).y1 - 0.02), pos = [], z = zOf(s);
+      for (let i = 0; i < pts.length - 1; i++) { const [x0, y0] = pts[i], [x1, y1] = pts[i + 1], X0 = sx * (x0 + 0.004), X1 = sx * (x1 + 0.004);
+        pos.push(X0, y0, z - 0.004, X1, y1, z - 0.004, X1, y1, z + 0.004, X0, y0, z - 0.004, X1, y1, z + 0.004, X0, y0, z + 0.004); }
+      const sg = new THREE.BufferGeometry(); sg.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); sg.computeVertexNormals(); P.trim.push(sg);
+    }
+    for (const s of [sh.doors[1] - 0.045, sh.doors[2] - 0.045]) { const y = at(s).y1 - 0.13, z = zOf(s);   // eshik tutqichlari
+      P.chrome.push(placeGeo(plateGeo(0.12, 0.028, 0.02), new THREE.Vector3(sx * (surfX(s, y) + 0.006), y, z), new THREE.Vector3(sx, 0, 0))); }
+    { const s = G.a + 0.04, y = at(s).y1 + 0.08, x = sx * (surfX(s, at(s).y1 - 0.05) + 0.1), z = zOf(s);   // yon ko'zgu
+      P.trim.push(new THREE.SphereGeometry(1, 12, 8).scale(0.095, 0.058, 0.045).translate(x, y, z));
+      P.trim.push(new THREE.BoxGeometry(0.09, 0.03, 0.05).translate(x - sx * 0.07, y - 0.035, z));
+      P.chrome.push(placeGeo(plateGeo(0.16, 0.085, 0.004, 0.03), new THREE.Vector3(x, y, z + 0.043), new THREE.Vector3(0, 0, 1))); }
+  }
+  g.updateMatrixWorld(true);
+  const T = [body, gh], put = (arr, side, x, y, w, h, d = 0.016, off = 0.006) => { const fz = side === "F" ? -1 : 1, hit = hitSurf(g, T, new THREE.Vector3(x, y, fz * L), new THREE.Vector3(0, 0, -fz));
+    if (hit) arr.push(placeGeo(plateGeo(w, h, d), hit.p.addScaledVector(hit.n, off), hit.n)); return hit; };
+  const k = W / 1.735;
+  if (spec.type !== "van") { put(P.trim, "F", 0, 0.55, 0.52 * k, 0.1); put(P.chrome, "F", 0, 0.605, 0.56 * k, 0.018, 0.01, 0.01); put(P.trim, "F", 0, 0.38, 0.9 * k, 0.11); }
+  else put(P.trim, "F", 0, 0.5, 0.9, 0.12);
+  put(P.trim, "R", 0, 0.47, 1.1 * k, 0.07);
+  const plates = [];
+  for (const [side, y] of [["F", spec.type === "van" ? 0.38 : 0.44], ["R", spec.type === "hatch" ? 0.72 : spec.type === "van" ? 0.45 : 0.66]]) {
+    const hit = hitSurf(g, T, new THREE.Vector3(0, y, (side === "F" ? -1 : 1) * L), new THREE.Vector3(0, 0, side === "F" ? 1 : -1));
+    if (hit) plates.push(placeGeo(new THREE.PlaneGeometry(0.52, 0.114), hit.p.addScaledVector(hit.n, 0.014), hit.n)); }
+  for (const key in P) if (P[key].length) g.add(new THREE.Mesh(mergeGeo(P[key]), M[key]));
+  for (const pg of plates) g.add(new THREE.Mesh(pg, new THREE.MeshStandardMaterial({ map: plateTex(), roughness: 0.4 })));   // nomerlar (UV saqlanadi)
+  // g'ildiraklar (render() har kadrda bolalarini x o'qi atrofida aylantiradi, oldingilarini buradi)
+  g.wheels = [];
+  for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    const w = wheel(sh, sx); w.children[0].material = M.tyre; w.children[1].material = M.rim;
+    w.position.set(sx * (W / 2 - sh.tw / 2 - 0.035), sh.tyre, sz * spec.wb / 2); g.add(w); g.wheels.push(w); w.front = sz < 0;
+  }
+  g.userData.lampTargets = T;
+  return g;
+}
+
+// 3D modelni yuklab, real uzunlikka masshtablaydi va g guruhiga joylaydi; materiallarni yaxshilaydi, chiroqlarni joylaydi
+const _phys = new WeakMap();
 function attachModel(g, spec) {
   loadModel(spec.model).then(src => {
     const o = src.clone(true), piv = new THREE.Group();
@@ -29,8 +327,17 @@ function attachModel(g, spec) {
     const k = spec.len / Math.max(size.x, size.z); piv.scale.setScalar(k); piv.updateMatrixWorld(true);
     const b2 = new THREE.Box3().setFromObject(piv), c = b2.getCenter(new THREE.Vector3());
     piv.position.set(-c.x, -b2.min.y, -c.z);
+    o.traverse(m => { if (!m.isMesh) return; m.castShadow = !LOWQ;   // yuqori poligonli model soyasi zaif telefonda o'chiq (kontakt soyasi qoladi)
+      m.material = [].concat(m.material).map(mt => {
+        if (/paint|primary/i.test(mt.name) && !LOWQ && !mt.isMeshPhysicalMaterial) {   // kuzov bo'yog'i — lak qatlami bilan
+          if (!_phys.has(mt)) { const pm = new THREE.MeshPhysicalMaterial(); THREE.MeshStandardMaterial.prototype.copy.call(pm, mt); Object.assign(pm, { clearcoat: 1, clearcoatRoughness: 0.07 }); _phys.set(mt, pm); }
+          mt = _phys.get(mt); }
+        if (ENV && "envMap" in mt && !mt.envMap) { mt.envMap = ENV; mt.envMapIntensity = /glass/i.test(mt.name) ? 2 : 1; if (/glass/i.test(mt.name)) mt.roughness = Math.min(mt.roughness, 0.06); mt.needsUpdate = true; }
+        return mt; });
+      if (!Array.isArray(m.material) || m.material.length === 1) m.material = [].concat(m.material)[0]; });
     g.add(piv); g.remove(g.placeholder);
-  }).catch(() => {});   // yuklanmasa, oddiy model qoladi
+    buildLamps(g, [piv], spec, LAMPS[spec.model] || LAMPS[spec.type], true);
+  }).catch(e => console.warn("model", e));   // yuklanmasa, oddiy model qoladi
 }
 
 // Yon profil [z, y] nuqtalaridan (old tomoni −z) kenglik bo'yicha cho'zilgan jism yasaydi
@@ -41,69 +348,14 @@ function prism(pts, width, mat) {
   return new THREE.Mesh(g, mat);
 }
 
-function profiles(spec) {
-  const L = spec.len, h = L / 2, top = (spec.type === "van" ? 0.95 : 0.86) + spec.cabH;
-  if (spec.type === "sedan") return {
-    body: [[-h, 0.34], [-h, 0.66], [-h + 0.15, 0.72], [-h + 1.0, 0.86], [h - 0.85, 0.9], [h - 0.1, 0.84], [h, 0.7], [h, 0.34]],
-    glass: [[-L * 0.24, 0.86], [-L * 0.1, top], [L * 0.19, top], [L * 0.33, 0.88]], roof: [-L * 0.1, L * 0.19], top };
-  if (spec.type === "hatch") return {
-    body: [[-h, 0.34], [-h, 0.66], [-h + 0.15, 0.72], [-h + 0.75, 0.86], [h, 0.9], [h, 0.34]],
-    glass: [[-L * 0.27, 0.86], [-L * 0.06, top], [L * 0.44, top], [L * 0.49, 0.9]], roof: [-L * 0.06, L * 0.44], top };
-  return { // miniven
-    body: [[-h, 0.3], [-h, 0.95], [h, 0.95], [h, 0.3]],
-    glass: [[-h + 0.03, 0.95], [-h + 0.25, top], [h - 0.01, top], [h - 0.01, 0.95]], roof: [-h + 0.25, h - 0.01], top };
-}
-
+// mashina: protsedural kuzov (3D modelli mashinada — model yuklanguncha), chiroqlar, kontakt soyasi
 function carMesh(spec) {
-  if (spec.model) {
-    const g = new THREE.Group();
-    g.placeholder = simpleCar({ ...spec, cabH: spec.type === "van" ? 0.9 : 0.5 }); g.add(g.placeholder);
-    g.wheels = g.placeholder.wheels; g.brake = g.placeholder.brake;
-    attachModel(g, spec);
-    const sh = new THREE.Mesh(new THREE.PlaneGeometry(spec.wid * 1.15, spec.len * 1.05), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35 }));
-    sh.rotation.x = -Math.PI / 2; sh.position.y = 0.02; g.add(sh);
-    return g;
-  }
-  return simpleCar(spec);
-}
-
-function simpleCar(spec) {
-  const g = new THREE.Group(), L = spec.len, W = spec.wid, P = profiles(spec);
-  const paint = new THREE.MeshStandardMaterial({ color: spec.color, roughness: 0.3, metalness: 0.45 });
-  const glass = new THREE.MeshStandardMaterial({ color: 0x1b2633, roughness: 0.08, metalness: 0.7 });
-  const black = new THREE.MeshStandardMaterial({ color: 0x141414, roughness: 0.85 });
-  g.add(prism(P.body, W, paint));
-  g.add(prism(P.glass, W * 0.9, glass));
-  const roof = prism([[P.roof[0], P.top], [P.roof[0], P.top + 0.05], [P.roof[1], P.top + 0.05], [P.roof[1], P.top]], W * 0.88, paint); g.add(roof);
-  // ustunchalar (stoykalar)
-  for (const sx of [-1, 1]) {
-    const pil = prism([[P.glass[0][0], P.glass[0][1]], [P.glass[1][0], P.top], [P.glass[1][0] + 0.08, P.top], [P.glass[0][0] + 0.1, P.glass[0][1]]], 0.04, paint);
-    pil.position.x = sx * (W * 0.45); g.add(pil);
-  }
-  // bamperlar
-  const bump = new THREE.MeshStandardMaterial({ color: 0x2b2b2b, roughness: 0.7 });
-  for (const sz of [-1, 1]) { const b = new THREE.Mesh(new THREE.BoxGeometry(W * 1.01, 0.16, 0.12), bump); b.position.set(0, 0.4, sz * (L / 2 - 0.02)); g.add(b); }
-  // g'ildiraklar
-  const wg = new THREE.CylinderGeometry(0.31, 0.31, 0.22, 18); wg.rotateZ(Math.PI / 2);
-  const rimM = new THREE.MeshStandardMaterial({ color: 0xa7adb3, metalness: 0.85, roughness: 0.25 });
-  g.wheels = [];
-  for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-    const w = new THREE.Group(), tire = new THREE.Mesh(wg, black), rim = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.23, 10).rotateZ(Math.PI / 2), rimM);
-    w.add(tire, rim); w.position.set(sx * (W / 2 - 0.1), 0.31, sz * spec.wb / 2); g.add(w); g.wheels.push(w);
-    w.front = sz < 0;
-  }
-  // chiroqlar
-  const head = new THREE.MeshStandardMaterial({ color: 0xfff7d6, emissive: 0xfff2b0, emissiveIntensity: 0.5 });
-  g.brake = new THREE.MeshStandardMaterial({ color: 0x7a0b0b, emissive: 0xff0000, emissiveIntensity: 0.05 });
-  const lightY = spec.type === "van" ? 0.75 : 0.62;
-  for (const sx of [-1, 1]) {
-    const hl = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.12, 0.05), head); hl.position.set(sx * (W / 2 - 0.26), lightY, -L / 2 - 0.01); g.add(hl);
-    const bl = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.16, 0.05), g.brake); bl.position.set(sx * (W / 2 - 0.2), lightY + 0.06, L / 2 + 0.01); g.add(bl);
-  }
-  const plate = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.12, 0.02), new THREE.MeshStandardMaterial({ color: 0xffffff }));
-  plate.position.set(0, 0.52, L / 2 + 0.03); g.add(plate);
-  const sh = new THREE.Mesh(new THREE.PlaneGeometry(W * 1.15, L * 1.05), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35 }));
-  sh.rotation.x = -Math.PI / 2; sh.position.y = 0.02; g.add(sh);
+  const g = new THREE.Group(), pc = procCar(spec); makeLights(g);
+  g.add(pc); g.wheels = pc.wheels; g.userData.mats = pc.userData.mats;
+  g.brake = { emissiveIntensity: 0 };   // eski API (tormoz chirog'i endi userData.lights orqali)
+  buildLamps(g, pc.userData.lampTargets, spec, LAMPS[spec.type] || LAMPS.sedan, false);
+  if (spec.model) { g.placeholder = pc; attachModel(g, spec); }
+  g.add(contactShadow(spec.wid, spec.len));
   return g;
 }
 
@@ -798,18 +1050,10 @@ const Drive = {
     const free = obj => obj?.traverse(q => { q.geometry?.dispose(); [].concat(q.material || []).forEach(mt => mt.dispose()); });
     if (this.carObj) { this.scene.remove(this.carObj); free(this.carObj); free(this.carObj.placeholder); }
     if (this.hood) free(this.hood);
+    setCarEnv(this.renderer);   // bo'yoq/oyna aks ettirishi (bir marta)
     this.carObj = carMesh(spec); this.scene.add(this.carObj); this.spec = spec;
-    this.carObj.traverse(o => { if (o.isMesh) o.castShadow = true; });
-    // burilish chiroqlari (povorotnik): oldi, orqasi va yon oynacha yonida — miltillaydi
-    const bm = () => new THREE.MeshStandardMaterial({ color: 0x5a3a00, emissive: 0xff9800, emissiveIntensity: 0.05 });
-    this.blinkM = { L: bm(), R: bm() };
-    const by = spec.type === "van" ? 0.75 : 0.62;
-    for (const [sx, k] of [[-1, "L"], [1, "R"]]) {
-      for (const [z, r] of [[-spec.len / 2 + 0.06, 0.1], [spec.len / 2 - 0.06, 0.1], [-spec.len / 2 + 1.0, 0.07]]) {
-        const m = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 8), this.blinkM[k]);
-        m.position.set(sx * (spec.wid / 2 + 0.01), by + (r < 0.1 ? 0.12 : 0), z); this.carObj.add(m);
-      }
-    }
+    this.carObj.traverse(o => { if (o.isMesh && o.material?.blending !== THREE.AdditiveBlending && !o.material?.transparent) o.castShadow = true; });
+    // burilish chiroqlari (povorotnik), tormoz, orqaga yurish chiroqlari — carMesh ichida: this.carObj.userData.lights
     // kabinadan ko'rinadigan kapot
     if (this.hood) this.scene.remove(this.hood);
     this.hood = null;
@@ -818,7 +1062,11 @@ const Drive = {
       const hl = spec.len / 2 - 0.6, w0 = spec.wid - 0.2, w1 = spec.wid - 0.5, g = new THREE.BufferGeometry();
       const v = [-w0 / 2, 0, -0.6, w0 / 2, 0, -0.6, w1 / 2, -0.1, -0.6 - hl, -w1 / 2, -0.1, -0.6 - hl];
       g.setAttribute("position", new THREE.Float32BufferAttribute(v, 3)); g.setIndex([0, 2, 1, 0, 3, 2]); g.computeVertexNormals();
-      this.hood = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: spec.color, roughness: 0.3, metalness: 0.55, side: THREE.DoubleSide }));
+      this.hood = new THREE.Mesh(g, paintMat(spec.color, { side: THREE.DoubleSide }));
+      // kapot chetidagi povorotnik qaytargichlari — kabinadan ko'rinadi (asboblar panelidagi strelkalar bilan bir vaqtda miltillaydi)
+      const LM = this.carObj.userData.lights?.mats;
+      if (LM) for (const [sx, k] of [[-1, "L"], [1, "R"]]) { const m = new THREE.Mesh(plateGeo(0.18, 0.045, 0.012), LM[k]);
+        m.position.set(sx * (w1 / 2 - 0.1), -0.09, -0.6 - hl + 0.08); m.rotation.x = -Math.PI / 2 + 0.4; this.hood.add(m); }
       this.scene.add(this.hood);
     }
     // alohida mashq: oldingi mashq tugagan joydan boshlanadi
@@ -826,7 +1074,8 @@ const Drive = {
     if (o.only) { const k = C.mods.findIndex(m => m.id === o.only);
       if (k >= 0) { this.target = k; mi = k > 1 && C.mods[k - 1].hide ? k - 1 : k;
         // piyodalar o'tish joyi mashq boshidan 4 m da — mashina o'tish joyi ustida paydo bo'lmasin: START yo'lida, 5 m oldinda qo'yiladi
-        const dv = C.mods[mi].id === "zebra" ? -(spec.len / 2 + 5) : spec.len / 2 + 0.6;
+        // ilon izi oldidagi burilish (bend) yoyi fe dan boshlanadi — to'g'ri turgan mashina yoydan chiqib qolmasin: fe dan oldinroqda (chorraha yo'lida)
+        const dv = C.mods[mi].id === "zebra" ? -(spec.len / 2 + 5) : C.mods[mi].id === "bend" ? -(spec.len / 2 + 0.3) : spec.len / 2 + 0.6;
         const prev = C.mods[mi - 1]; if (prev && prev.fe) s0 = { ...adv(prev.fe, 0, dv), h: prev.fe.h }; } }
     // instruktor rejimi: yo'nalish chizig'i (yashil tasma)
     if (this.guide) { this.scene.remove(this.guide); this.guide.geometry.dispose(); this.guide = null; }
@@ -866,7 +1115,8 @@ const Drive = {
     const top0 = 32;
     place(this.mirrors[0], w / 2, h - top0 - rh / 2, rw, rh);
     ui("game")?.style.setProperty("--mirB", Math.round(top0 + rh + 10) + "px");
-    if (this.camMode === 0) { place(this.mirrors[1], 6 + sw / 2, h * 0.665, sw, sh); place(this.mirrors[2], w - 6 - sw / 2, h * 0.665, sw, sh); }
+    // landshaftda chap/o'ng chetlar tablo, pedal va tugmalar bilan band — salonda ham yon ko'zgular pastda o'rtada (aks holda HUD ostida qolib ko'rinmaydi)
+    if (this.camMode === 0 && h > w) { place(this.mirrors[1], 6 + sw / 2, h * 0.665, sw, sh); place(this.mirrors[2], w - 6 - sw / 2, h * 0.665, sw, sh); }
     else { const mw = Math.min(w * 0.14, 190), mh = mw / 1.75, y = h - 12 - mh / 2; place(this.mirrors[1], w * 0.5 - mw * 0.58, y, mw, mh); place(this.mirrors[2], w * 0.5 + mw * 0.58, y, mw, mh); }
   },
   // kamera: orqadan (1) → kabina (0) → tepadan (2)
@@ -1065,7 +1315,7 @@ const Drive = {
     if (ui("spd")) ui("spd").textContent = Math.round(kmh);
     const bL = (ctl.sigL || ctl.hazard) && on, bR = (ctl.sigR || ctl.hazard) && on;
     ui("tlL")?.classList.toggle("on", bL); ui("tlR")?.classList.toggle("on", bR); ui("bHaz")?.classList.toggle("blink", ctl.hazard && on);
-    if (this.blinkM) { this.blinkM.L.emissiveIntensity = bL ? 3 : 0.05; this.blinkM.R.emissiveIntensity = bR ? 3 : 0.05; }
+    this.carObj.userData.lights?.set({ left: bL, right: bR, brake: brakeV > 0.1, reverse: ctl.gear === "R" });   // mashina chiroqlari (miltillash ovoz bilan bir fazada)
     if ((this.mapT = (this.mapT || 0) + 1) % 3 === 0) this.drawMap();
     ui("tlB")?.classList.toggle("on", brakeV > 0.1 || ctl.gear === "P");
     ui("tlS")?.classList.toggle("on", !ctl.belt && (on || Math.abs(c.v) < 0.3));
@@ -1077,7 +1327,6 @@ const Drive = {
     const c = this.car, o = this.carObj, s = this.spec, r = this.renderer;
     o.position.set(c.x, c.y, c.z); o.rotation.set(0, 0, 0); o.rotateY(-c.h); o.rotateX(c.pitch || 0);
     o.wheels.forEach(w => { if (w.front) w.rotation.y = -c.steer; w.children.forEach(m => m.rotation.x -= c.v * dt / 0.31); });
-    o.brake.emissiveIntensity = (this.brakeV || 0) > 0.1 ? 1.4 : 0.05;
     const [fx, fz] = this.fwd(), rx = -fz, rz = fx, cam = this.camera, P = (f, rr, up) => new THREE.Vector3(c.x + fx * f + rx * rr, c.y + up, c.z + fz * f + rz * rr);
     // mashinaga bog'langan nuqta (qiyalikda kuzov bilan birga egiladi): kabina ko'zi, kapot, ko'zgular
     const cp = Math.cos(c.pitch || 0), sp = Math.sin(c.pitch || 0), PB = (f, rr, up) => P(f * cp - up * sp, rr, f * sp + up * cp);
